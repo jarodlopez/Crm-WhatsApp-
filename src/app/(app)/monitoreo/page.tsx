@@ -28,7 +28,7 @@ function Figure({ label, value, tone, hint }: { label: string; value: string; to
   return (
     <div className="min-w-0 px-4 py-3.5">
       <p className="truncate text-xs text-ink-3">{label}</p>
-      <p className={clsx('num mt-1 text-2xl font-semibold', tone)}>{value}</p>
+      <p className={clsx('mt-1 truncate text-2xl font-semibold tracking-tight', tone)}>{value}</p>
       {hint && <p className="truncate text-2xs text-ink-3">{hint}</p>}
     </div>
   );
@@ -139,9 +139,9 @@ export default function MonitorPage() {
                     <Avatar name={m.name} seed={m.id} size={34} status={m.availability} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{m.name}</p>
-                      <p className="num truncate text-xs text-ink-3">
-                        {total} abiertos · {wait} esperan
-                        {late > 0 && <span className="text-bad"> · {late} vencidos</span>}
+                      <p className="text-xs text-ink-3">
+                        {total === 1 ? '1 abierto' : `${total} abiertos`}, {wait === 1 ? '1 espera' : `${wait} esperan`}
+                        {late > 0 && <span className="block text-bad">{late === 1 ? '1 vencido' : `${late} vencidos`}</span>}
                       </p>
                     </div>
                     <Select
