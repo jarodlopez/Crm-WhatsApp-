@@ -105,7 +105,7 @@ function ChannelForm({ channel, onClose }: { channel: Channel | null; onClose: (
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Personas nuevas por día" hint={real ? 'Se actualiza con el límite que informa Meta al probar' : 'Límite de Meta para campañas'} error={field('dailyLimit')}>
+          <Field label="Personas nuevas por día" hint={real ? 'Meta lo informa al probar. Lo comparten todos los números de tu portafolio' : 'Límite de Meta para campañas'} error={field('dailyLimit')}>
             {(p) => <Input {...p} type="number" min={1} value={form.dailyLimit} onChange={(e) => set({ dailyLimit: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />}
           </Field>
           <Field label="Mensajes de campaña por minuto" hint="Más lento cuida la calidad del número" error={field('ratePerMinute')}>

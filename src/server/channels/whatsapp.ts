@@ -193,6 +193,7 @@ function fromGraph(t: GraphTemplate): RemoteTemplate {
   };
 }
 
+/** Personas distintas en 24 h. Desde octubre de 2025 es un solo límite por portafolio. */
 const TIERS: Record<string, number> = {
   TIER_50: 50,
   TIER_250: 250,
@@ -256,20 +257,23 @@ export const whatsapp: ChannelAdapter = {
   },
 
   async check(ctx) {
-    const info = await graph<{
-      verified_name?: string;
-      display_phone_number?: string;
-      quality_rating?: string;
-      messaging_limit_tier?: string;
-    }>(ctx.channel.phoneNumberId, {
-      token: tokenOf(ctx),
-      query: { fields: 'verified_name,display_phone_number,quality_rating,messaging_limit_tier' },
-    });
+    const token = tokenOf(ctx);
+    const ask = <T>(fields: string) =>
+      graph<T>(ctx.channel.phoneNumberId, { token, query: { fields } });
+    const [info, limit] = await Promise.all([
+      ask<{ verified_name?: string; display_phone_number?: string; quality_rating?: string }>(
+        'verified_name,display_phone_number,quality_rating',
+      ),
+      // Aparte: es un dato de ayuda y Meta ya lo cambió una vez. Si falla, el número igual conecta.
+      ask<{ whatsapp_business_manager_messaging_limit?: string }>(
+        'whatsapp_business_manager_messaging_limit',
+      ).catch(() => null),
+    ]);
     return {
       verifiedName: info.verified_name ?? '',
       phone: (info.display_phone_number ?? '').replace(/\D/g, ''),
       quality: info.quality_rating ?? '',
-      dailyLimit: TIERS[info.messaging_limit_tier ?? ''] ?? null,
+      dailyLimit: TIERS[limit?.whatsapp_business_manager_messaging_limit ?? ''] ?? null,
     };
   },
 

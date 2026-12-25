@@ -16,10 +16,13 @@ let b: Business;
 let other: Business;
 let graph: ReturnType<typeof fakeGraph> | null = null;
 
+const asksLimit = (c: GraphCall) => c.query.get('fields') === 'whatsapp_business_manager_messaging_limit';
+
 const healthy = (c: GraphCall) => {
   if (c.path.endsWith('/messages')) return { json: { messages: [{ id: `wamid.${messageId()}` }] } };
   if (c.path.endsWith('/subscribed_apps')) return { json: { success: true } };
-  return { json: { verified_name: 'Clínica Real', display_phone_number: '+505 2255 0000', quality_rating: 'GREEN', messaging_limit_tier: 'TIER_2K' } };
+  if (asksLimit(c)) return { json: { whatsapp_business_manager_messaging_limit: 'TIER_2K' } };
+  return { json: { verified_name: 'Clínica Real', display_phone_number: '+505 2255 0000', quality_rating: 'GREEN' } };
 };
 
 const form = (extra: object = {}) => ({
@@ -54,7 +57,11 @@ describe('conectar un número', () => {
     expect(data).toMatchObject({ status: 'conectado', lastError: null });
     const channel = await channelOf(data.id);
     expect(channel).toMatchObject({ verifiedName: 'Clínica Real', phone: '50522550000', dailyLimit: 2000, hasToken: true });
-    expect(graph.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET ${input.phoneNumberId}`, `POST ${input.wabaId}/subscribed_apps`]);
+    expect(graph.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      `GET ${input.phoneNumberId}`,
+      `GET ${input.phoneNumberId}`,
+      `POST ${input.wabaId}/subscribed_apps`,
+    ]);
     expect(graph.calls.every((c) => c.token === TOKEN)).toBe(true);
 
     const stored = (await secretRef(b.id, data.id).get()).data()!.token as string;
@@ -63,6 +70,13 @@ describe('conectar un número', () => {
     // Atado a su dueño: copiarlo a otro negocio no sirve.
     expect(() => decrypt(stored, `${other.id}/${data.id}`)).toThrow();
     expect(JSON.stringify(channel)).not.toContain(TOKEN);
+  });
+
+  it('conecta aunque Meta no informe el límite de envío', async () => {
+    graph = fakeGraph((c) => (asksLimit(c) ? { status: 400, json: { error: { code: 100, message: 'Tried accessing nonexisting field' } } } : healthy(c)));
+    const { data } = await connect(b, form({ dailyLimit: 700 }));
+    expect(data).toMatchObject({ status: 'conectado', lastError: null });
+    expect(await channelOf(data.id)).toMatchObject({ verifiedName: 'Clínica Real', dailyLimit: 700 });
   });
 
   it('nadie puede quedarse con el número de otro negocio', async () => {
