@@ -23,6 +23,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   poweredByHeader: false,
   serverExternalPackages: ['firebase-admin'],
   async headers() {

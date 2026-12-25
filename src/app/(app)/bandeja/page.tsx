@@ -53,7 +53,7 @@ function Inbox() {
 
   return (
     <div className="flex h-full min-h-0">
-      <div className={clsx('h-full w-full shrink-0 border-r border-line lg:block lg:w-[21.5rem]', chatId && 'hidden')}>
+      <div className={clsx('h-full w-full shrink-0 border-r border-line lg:block lg:w-[23rem]', chatId && 'hidden')}>
         <ChatList selected={chatId} onOpen={open} />
       </div>
       <div className={clsx('h-full min-w-0 flex-1 lg:block', !chatId && 'hidden')}>
