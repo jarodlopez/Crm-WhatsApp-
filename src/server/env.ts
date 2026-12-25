@@ -1,4 +1,5 @@
 import 'server-only';
+import { GRAPH_VERSION } from '@/shared/meta';
 
 /**
  * Variables de entorno. Se leen al usarlas, no al importar, para que el build
@@ -75,7 +76,7 @@ export const env = {
       return read('META_VERIFY_TOKEN');
     },
     get graphVersion(): string {
-      return read('META_GRAPH_VERSION') || 'v27.0';
+      return read('META_GRAPH_VERSION') || GRAPH_VERSION;
     },
     get embeddedSignup(): boolean {
       return process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP === 'true';

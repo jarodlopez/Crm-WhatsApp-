@@ -60,8 +60,8 @@ export function Section({
 }) {
   return (
     <section className={clsx('rounded-2xl border border-line bg-panel p-4 md:p-5', className)}>
-      <div className="mb-4 flex items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <div className="min-w-32 flex-1">
           <h2 className="text-[0.9375rem] font-semibold">{title}</h2>
           {description && <p className="mt-0.5 text-[0.8125rem] text-ink-3">{description}</p>}
         </div>
