@@ -24,7 +24,14 @@ export async function refreshCampaign(tenantId: string, campaignId: string): Pro
       .get()
       .then((s) => s.data().count);
 
-  const [enviados, entregados, leidos, respondidos, convertidos, fallidos, bajas, sums] =
+  // Cada suma va aparte: juntas pedirían un índice compuesto por las dos.
+  const total = (field: string) =>
+    recipients
+      .aggregate({ total: AggregateField.sum(field) })
+      .get()
+      .then((s) => s.data().total ?? 0);
+
+  const [enviados, entregados, leidos, respondidos, convertidos, fallidos, bajas, costo, ingresos] =
     await Promise.all([
       reached('sentAt'),
       reached('deliveredAt'),
@@ -33,10 +40,8 @@ export async function refreshCampaign(tenantId: string, campaignId: string): Pro
       reached('convertedAt'),
       equals('status', 'fallido'),
       equals('optedOut', true),
-      recipients
-        .aggregate({ costo: AggregateField.sum('cost'), ingresos: AggregateField.sum('revenue') })
-        .get()
-        .then((s) => s.data()),
+      total('cost'),
+      total('revenue'),
     ]);
   await ref.update({
     'stats.enviados': enviados,
@@ -46,8 +51,8 @@ export async function refreshCampaign(tenantId: string, campaignId: string): Pro
     'stats.convertidos': convertidos,
     'stats.fallidos': fallidos,
     'stats.bajas': bajas,
-    'stats.costo': Math.round((sums.costo ?? 0) * 10_000) / 10_000,
-    'stats.ingresos': sums.ingresos ?? 0,
+    'stats.costo': Math.round(costo * 10_000) / 10_000,
+    'stats.ingresos': ingresos,
   });
 }
 

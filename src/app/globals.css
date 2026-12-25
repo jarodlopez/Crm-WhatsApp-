@@ -43,6 +43,11 @@
   --c-naranja: #ff9d57;
   --c-ambar: #ffc24a;
 
+  /* Gráficos: pares verificados para daltonismo y contraste sobre --panel */
+  --chart-1: #86ad22;
+  --chart-2: #4f8fe3;
+  --chart-muted: #6b7465;
+
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -12px rgb(0 0 0 / 0.7);
   --veil: rgb(4 5 3 / 0.72);
 }
@@ -85,6 +90,10 @@
   --c-rojo: #c22b1f;
   --c-naranja: #a84c06;
   --c-ambar: #8a5a00;
+
+  --chart-1: #5f8300;
+  --chart-2: #1a62b0;
+  --chart-muted: #8d9685;
 
   --shadow: 0 16px 40px -16px rgb(30 40 15 / 0.28);
   --veil: rgb(20 24 14 / 0.42);
