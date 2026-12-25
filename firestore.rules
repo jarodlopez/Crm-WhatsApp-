@@ -1,0 +1,165 @@
+rules_version = '2';
+
+// El navegador solo LEE. Toda escritura pasa por la API, que valida permisos,
+// datos y límites. La única excepción es la presencia propia en un chat.
+// La matriz de permisos vive en src/shared/permissions.ts; tests/rules comprueba
+// que ambas coincidan.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function superadmin() {
+      return signedIn() && request.auth.token.get('superadmin', false) == true;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /plans/{plan} {
+      allow read: if superadmin();
+    }
+
+    match /tenants/{t} {
+      // Una sola lectura por evaluación. Si no es miembro, el get falla y se niega.
+      function me() {
+        return get(/databases/$(database)/documents/tenants/$(t)/members/$(request.auth.uid)).data;
+      }
+
+      function works(m) {
+        return m.active == true && m.tenantActive == true;
+      }
+
+      function hasRole(roles) {
+        let m = me();
+        return works(m) && m.role in roles;
+      }
+
+      // admin: todo · supervisor: sus equipos · asesor: lo propio y la cola de su equipo
+      function inScope(teamId, ownerId) {
+        let m = me();
+        return works(m) && (
+          m.role == 'admin'
+          || (m.role in ['supervisor', 'asesor'] && ownerId == request.auth.uid)
+          || (m.role == 'supervisor' && teamId in m.teamIds)
+          || (m.role == 'asesor' && ownerId == null && teamId in m.teamIds)
+        );
+      }
+
+      allow get: if superadmin() || (signedIn() && hasRole(['admin', 'supervisor', 'asesor', 'lectura']));
+      allow list: if superadmin();
+
+      match /members/{uid} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'asesor', 'lectura']);
+      }
+
+      match /teams/{team} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'asesor', 'lectura']);
+      }
+
+      match /channels/{channel} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'asesor', 'lectura']);
+      }
+
+      match /leads/{lead} {
+        allow read: if signedIn() && inScope(resource.data.teamId, resource.data.ownerId);
+
+        match /timeline/{event} {
+          function parent() {
+            return get(/databases/$(database)/documents/tenants/$(t)/leads/$(lead)).data;
+          }
+          allow read: if signedIn() && inScope(parent().teamId, parent().ownerId);
+        }
+      }
+
+      match /conversations/{chat} {
+        function parent() {
+          return get(/databases/$(database)/documents/tenants/$(t)/conversations/$(chat)).data;
+        }
+
+        allow read: if signedIn() && inScope(resource.data.teamId, resource.data.assigneeId);
+
+        match /messages/{message} {
+          allow read: if signedIn() && inScope(parent().teamId, parent().assigneeId);
+        }
+
+        match /assignments/{entry} {
+          allow read: if signedIn() && inScope(parent().teamId, parent().assigneeId);
+        }
+
+        match /presence/{uid} {
+          allow read: if signedIn() && inScope(parent().teamId, parent().assigneeId);
+          allow create, update: if signedIn()
+            && request.auth.uid == uid
+            && inScope(parent().teamId, parent().assigneeId)
+            && request.resource.data.keys().hasOnly(['uid', 'name', 'state', 'at'])
+            && request.resource.data.keys().hasAll(['uid', 'name', 'state', 'at'])
+            && request.resource.data.uid == uid
+            && request.resource.data.name == me().name
+            && request.resource.data.state in ['viendo', 'escribiendo']
+            && request.resource.data.at == request.time;
+          allow delete: if signedIn() && request.auth.uid == uid;
+        }
+      }
+
+      match /tasks/{task} {
+        function visible() {
+          let m = me();
+          return works(m) && (
+            m.role == 'admin'
+            || (m.role in ['supervisor', 'asesor'] && resource.data.assigneeId == request.auth.uid)
+            || (m.role == 'supervisor' && resource.data.teamId in m.teamIds)
+          );
+        }
+        allow read: if signedIn() && visible();
+      }
+
+      match /quickReplies/{reply} {
+        function visible() {
+          let m = me();
+          return works(m) && m.role in ['admin', 'supervisor', 'asesor'] && (
+            resource.data.scope == 'negocio'
+            || (resource.data.scope == 'personal' && resource.data.ownerId == request.auth.uid)
+            || (resource.data.scope == 'equipo' && (m.role == 'admin' || resource.data.teamId in m.teamIds))
+          );
+        }
+        allow read: if signedIn() && visible();
+      }
+
+      match /templates/{template} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'asesor']);
+      }
+
+      match /segments/{segment} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'lectura']);
+      }
+
+      match /campaigns/{campaign} {
+        allow read: if signedIn() && hasRole(['admin', 'supervisor', 'lectura']);
+
+        // Trae teléfonos: solo quien gestiona campañas.
+        match /recipients/{lead} {
+          allow read: if signedIn() && hasRole(['admin']);
+        }
+      }
+
+      match /notifications/{notification} {
+        allow read: if signedIn()
+          && resource.data.uid == request.auth.uid
+          && hasRole(['admin', 'supervisor', 'asesor', 'lectura']);
+      }
+
+      match /audit/{entry} {
+        allow read: if signedIn() && hasRole(['admin']);
+      }
+
+      // stats, media, identities y usage: sin regla, así que nadie los lee desde
+      // el navegador. Los entrega la API después de revisar el permiso.
+    }
+
+    // channelIndex, secrets, rateLimits y locks: solo servidor.
+  }
+}

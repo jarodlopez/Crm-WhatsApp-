@@ -19,6 +19,8 @@ export interface UserProfile {
   demo: boolean;
   /** negocio → rol */
   tenants: Record<string, Role>;
+  /** negocio → nombre, para el menú de cambio */
+  tenantNames: Record<string, string>;
   createdAt: number;
 }
 
@@ -283,6 +285,8 @@ export interface Channel {
   quality: string;
   lastInboundAt: number | null;
   lastError: string | null;
+  /** Solo simulador: código de error de Meta que devolverá al enviar */
+  simError: number | null;
   createdAt: number;
 }
 
@@ -366,6 +370,8 @@ export interface Lead {
   search: string[];
   /** Llaves para detectar duplicados */
   dupKeys: string[];
+  /** Otra ficha comparte teléfono o correo */
+  duplicated: boolean;
   lastCampaign: { id: string; at: number; replied: boolean; converted: boolean } | null;
   archived: boolean;
   demo: boolean;
@@ -396,7 +402,8 @@ export interface TimelineEvent {
 
 // ───────────────────────── Conversaciones
 
-export type ConversationStatus = 'abierta' | 'cerrada';
+/** latente: solo tiene mensajes de campaña y el cliente todavía no responde */
+export type ConversationStatus = 'abierta' | 'cerrada' | 'latente';
 export const PRIORITIES = ['normal', 'alta', 'urgente'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
@@ -440,7 +447,7 @@ export interface Message {
   text: string;
   media: MediaRef | null;
   location: { lat: number; lng: number; name: string; address: string } | null;
-  template: { id: string; name: string } | null;
+  template: { id: string; name: string; values: string[]; buttons: string[] } | null;
   replyTo: { id: string; text: string } | null;
   ad: AdInfo | null;
   authorId: string | null;
@@ -453,6 +460,8 @@ export interface Message {
   externalId: string | null;
   campaignId: string | null;
   reaction: string | null;
+  /** Ya se sumó al consumo del mes */
+  billed?: boolean;
   at: number;
 }
 
@@ -710,6 +719,11 @@ export interface CampaignRecipient {
   messageId: string | null;
   error: SendError | null;
   sentAt: number | null;
+  deliveredAt: number | null;
+  readAt: number | null;
   repliedAt: number | null;
   convertedAt: number | null;
+  optedOut: boolean;
+  cost: number;
+  revenue: number;
 }

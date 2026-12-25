@@ -1,5 +1,6 @@
 import 'server-only';
 import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
+import type { Calendar } from '@/shared/schedule';
 import type { Channel, Team, Tenant } from '@/shared/types';
 import { notFound } from './errors';
 import { db } from './firebase';
@@ -69,10 +70,23 @@ export async function getTenant(tenantId: string): Promise<Tenant> {
   return tenant;
 }
 
-export async function getTeam(tenantId: string, teamId: string): Promise<Team | null> {
-  return cached(`${tenantId}/team/${teamId}`, async () =>
-    read<Team>(await tenantRefs(tenantId).teams.doc(teamId).get()),
-  );
+/** Todos los equipos del negocio, por ID. */
+export async function getTeams(tenantId: string): Promise<Map<string, Team>> {
+  return cached(`${tenantId}/teams`, async () => {
+    const snap = await tenantRefs(tenantId).teams.get();
+    return new Map(snap.docs.map((d) => [d.id, read<Team>(d)!]));
+  });
+}
+
+export async function getTeam(tenantId: string, teamId: string): Promise<Team> {
+  const teams = await getTeams(tenantId);
+  const team = teams.get(teamId) ?? [...teams.values()][0];
+  if (!team) throw notFound('El equipo');
+  return team;
+}
+
+export function calendarOf(tenant: Tenant): Calendar {
+  return { timezone: tenant.timezone, schedule: tenant.schedule, holidays: tenant.holidays };
 }
 
 export async function getChannel(tenantId: string, channelId: string): Promise<Channel | null> {

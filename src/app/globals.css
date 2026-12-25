@@ -1,0 +1,291 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
+/* ───────────── Tema oscuro (principal): negro cálido con verde lima ───────────── */
+:root {
+  color-scheme: dark;
+  --bg: #0a0b09;
+  --panel: #111310;
+  --raised: #191c17;
+  --hover: #20241d;
+  --line: #252a22;
+  --line-strong: #3a4135;
+  --ink: #eef2ea;
+  --ink-2: #aab4a3;
+  --ink-3: #838d7c;
+
+  --lime: #bdf22b;
+  --lime-hover: #cdfa55;
+  --lime-ink: #131803;
+  --lime-text: #c6f54a;
+  --lime-soft: color-mix(in oklab, #bdf22b 13%, transparent);
+  --bubble: #23300f;
+  --bubble-line: #33441a;
+  --note: #2b2410;
+  --note-line: #4a3d17;
+
+  --ok: #57d98a;
+  --warn: #ffb938;
+  --bad: #ff6b5e;
+  --info: #6fb6ff;
+
+  --c-gris: #a3ada0;
+  --c-lima: #bdf22b;
+  --c-verde: #57d98a;
+  --c-cian: #4fd6d9;
+  --c-azul: #6fb0ff;
+  --c-violeta: #b39bff;
+  --c-rosa: #ff8fc2;
+  --c-rojo: #ff7a6e;
+  --c-naranja: #ff9d57;
+  --c-ambar: #ffc24a;
+
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  --veil: rgb(4 5 3 / 0.72);
+}
+
+/* ───────────── Tema claro (opcional) ───────────── */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f5ef;
+  --panel: #ffffff;
+  --raised: #f5f7f1;
+  --hover: #eaeee3;
+  --line: #dfe4d7;
+  --line-strong: #bcc5b0;
+  --ink: #14170f;
+  --ink-2: #4c5545;
+  --ink-3: #67705f;
+
+  --lime: #b4ea1f;
+  --lime-hover: #a6db14;
+  --lime-ink: #131803;
+  --lime-text: #456200;
+  --lime-soft: color-mix(in oklab, #b4ea1f 28%, transparent);
+  --bubble: #e3f7b3;
+  --bubble-line: #cbe58f;
+  --note: #fdf3d3;
+  --note-line: #ecd894;
+
+  --ok: #14783f;
+  --warn: #915800;
+  --bad: #c22b1f;
+  --info: #1a62b0;
+
+  --c-gris: #5d6757;
+  --c-lima: #4c6b00;
+  --c-verde: #14783f;
+  --c-cian: #0b7073;
+  --c-azul: #1a62b0;
+  --c-violeta: #6644c9;
+  --c-rosa: #b02a72;
+  --c-rojo: #c22b1f;
+  --c-naranja: #a84c06;
+  --c-ambar: #8a5a00;
+
+  --shadow: 0 16px 40px -16px rgb(30 40 15 / 0.28);
+  --veil: rgb(20 24 14 / 0.42);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-lime: var(--lime);
+  --color-lime-hover: var(--lime-hover);
+  --color-lime-ink: var(--lime-ink);
+  --color-lime-text: var(--lime-text);
+  --color-lime-soft: var(--lime-soft);
+  --color-bubble: var(--bubble);
+  --color-bubble-line: var(--bubble-line);
+  --color-note: var(--note);
+  --color-note-line: var(--note-line);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-veil: var(--veil);
+
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  --shadow-pop: var(--shadow);
+
+  --animate-in: in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide: slide 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-veil: veil 0.16s ease-out;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-typing: typing 1.1s ease-in-out infinite;
+
+  @keyframes in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(1.5rem);
+    }
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes veil {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes shimmer {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @keyframes typing {
+    0%,
+    60%,
+    100% {
+      opacity: 0.3;
+      transform: none;
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-2px);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--lime-text);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role='button'],
+  label[for],
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  ::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--lime) 40%, transparent);
+  }
+
+  /* iOS amplía la pantalla al enfocar campos con letra menor a 16 px. */
+  @media (pointer: coarse) {
+    input:not([type='checkbox'], [type='radio']),
+    select,
+    textarea {
+      font-size: 1rem !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Cifras alineadas para tiempos, montos y contadores */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+@utility scroll-thin {
+  scrollbar-width: thin;
+}
+
+@utility scroll-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Área táctil de al menos 44 px sin agrandar el dibujo */
+@utility tap {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+  @media (pointer: fine) {
+    &::after {
+      content: none;
+    }
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
