@@ -85,7 +85,6 @@ function Card({
         {...attributes}
         {...listeners}
         onClick={onOpen}
-        aria-label={`${lead.name}. Enter para abrir, espacio para mover`}
         className="block w-full touch-manipulation rounded-xl border border-line bg-raised p-3 text-left transition-colors hover:border-line-strong"
       >
         <CardBody lead={lead} now={now} />
@@ -167,7 +166,7 @@ function Column({
         <span className="num text-xs text-ink-3">{count}</span>
       </header>
       <p className="num border-b border-line px-3.5 pb-2.5 text-xs text-ink-2">{format.money(sum)}</p>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-2">
+      <div tabIndex={0} className="scroll-thin min-h-0 flex-1 overflow-y-auto p-2">
         {live.status === 'error' ? (
           <ErrorState message={live.error ?? ''} onRetry={live.retry} />
         ) : live.status === 'cargando' ? (
@@ -246,7 +245,7 @@ export default function PipelinePage() {
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragging(null)}
         accessibility={{
-          screenReaderInstructions: { draggable: 'Presioná espacio para tomar la tarjeta, flechas para moverla y espacio para soltarla.' },
+          screenReaderInstructions: { draggable: 'Enter abre la ficha. Espacio toma la tarjeta, las flechas la mueven y espacio la suelta.' },
           announcements: {
             onDragStart: () => 'Tarjeta tomada',
             onDragOver: ({ over }) => (over ? `Sobre ${tenant.stages.find((s) => s.id === over.id)?.name ?? ''}` : 'Fuera de las etapas'),
@@ -255,7 +254,7 @@ export default function PipelinePage() {
           },
         }}
       >
-        <div className="scroll-thin flex h-full snap-x snap-proximity gap-3 overflow-x-auto p-3 md:p-4">
+        <div tabIndex={0} className="scroll-thin flex h-full snap-x snap-proximity gap-3 overflow-x-auto p-3 md:p-4">
           {tenant.stages.map((s) => (
             <Column
               key={`${s.id}-${ownerId}`}

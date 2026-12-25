@@ -130,6 +130,7 @@ export async function reopenChat(
       assigneeName: member.name,
       assignedAt: now,
       lastAssigneeId: chat.assigneeId,
+      releasedBy: [],
       openedAt: now,
       closedAt: null,
       closedBy: null,

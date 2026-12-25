@@ -89,6 +89,7 @@ export function buildConversation(input: {
     cycle: 1,
     reassignments: 0,
     lastAssigneeId: null,
+    releasedBy: [],
     openedAt: at,
     closedAt: null,
     closedBy: null,

@@ -35,7 +35,7 @@ export function Page({
       {fill ? (
         <div className="min-h-0 flex-1">{children}</div>
       ) : (
-        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+        <div tabIndex={0} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <div className={clsx('mx-auto w-full px-4 py-5 md:px-6', narrow ? 'max-w-3xl' : 'max-w-7xl')}>
             {children}
           </div>

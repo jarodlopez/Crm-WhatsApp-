@@ -159,7 +159,7 @@ export function Chip({
     <span
       style={{
         color: colorVar(color),
-        background: `color-mix(in oklab, ${colorVar(color)} 14%, transparent)`,
+        background: `color-mix(in oklab, ${colorVar(color)} var(--tint), transparent)`,
       }}
       className={clsx(
         'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',

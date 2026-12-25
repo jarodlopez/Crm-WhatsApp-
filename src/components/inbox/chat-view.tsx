@@ -182,7 +182,8 @@ export function ChatView({
     <section aria-label={`Chat con ${chat.contact.name}`} className="flex h-full min-h-0 flex-col bg-bg">
       <header className="flex min-h-14 shrink-0 items-center gap-2.5 border-b border-line bg-panel px-2.5 py-2 md:px-4">
         <IconButton label="Volver a la lista" icon={ArrowLeft} onClick={onBack} className="lg:hidden" />
-        <button type="button" onClick={onToggleLead} className="flex min-w-0 flex-1 items-center gap-2.5 text-left" aria-label={`Ver ficha de ${chat.contact.name}`}>
+        <button type="button" onClick={onToggleLead} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+          <span className="sr-only">Ver ficha de </span>
           <Avatar name={chat.contact.name} seed={chat.leadId} size={38} ring={ring} />
           <span className="min-w-0">
             <span className="flex items-center gap-2">
@@ -257,7 +258,7 @@ export function ChatView({
         </p>
       )}
 
-      <div className="scroll-thin flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+      <div tabIndex={0} className="scroll-thin flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
         <div className="pb-4">
           {live.status === 'error' ? (
             <ErrorState message={live.error ?? ''} onRetry={live.retry} />

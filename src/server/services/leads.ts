@@ -744,8 +744,9 @@ export async function importLeads(
     const phone = row.phone ? normalizePhone(row.phone, tenant.country) : null;
     const email = normalize(row.email);
     let error = '';
-    if (!row.name && !phone && !email) error = 'La fila está vacía';
-    else if (row.phone && !phone) error = `Teléfono no válido: ${row.phone}`;
+    if (row.phone && !phone) error = `Teléfono no válido: ${row.phone}`;
+    // Sin uno de los dos no hay cómo reconocer a la persona si se importa otra vez.
+    else if (!phone && !email) error = row.name ? 'Falta el teléfono o el correo' : 'La fila está vacía';
     else if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error = `Correo no válido: ${row.email}`;
     return { row, index: i + 1, phone, email, keys: dupKeys({ phone, email }), error };
   });

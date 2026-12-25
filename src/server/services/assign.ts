@@ -90,7 +90,11 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
       assigneeName: to?.name ?? null,
       assignedAt: to ? at : null,
       updatedAt: at,
-      ...(changesOwner && c.assigneeId ? { lastAssigneeId: c.assigneeId } : {}),
+      ...(changesOwner && c.assigneeId
+        ? to
+          ? { lastAssigneeId: c.assigneeId }
+          : { lastAssigneeId: null, releasedBy: FieldValue.arrayUnion(c.assigneeId) }
+        : {}),
       ...(c.teamId !== team.id && teams.has(team.id) ? { sla: rebase(c.sla, team.sla, calendar) } : {}),
       ...(move.countAsReassignment ? { reassignments: FieldValue.increment(1) } : {}),
     });
@@ -199,7 +203,7 @@ export async function autoAssign(
       skill: chat.skill,
       onlyIds: chat.memberIds,
       previousId: options.replace ? null : chat.lastAssigneeId,
-      excludeIds: options.excludeIds,
+      excludeIds: [...(options.excludeIds ?? []), ...chat.releasedBy],
     });
     if (!choice.id) return { id: null, reason: choice.reason };
 
@@ -272,7 +276,7 @@ export async function assignChat(
   const teams = await getTeams(tenant.id);
   const refs = tenantRefs(tenant.id);
 
-  const { previous, toQueue } = await db().runTransaction(async (tx) => {
+  const toQueue = await db().runTransaction(async (tx) => {
     const chat = read<Conversation>(await tx.get(refs.conversations.doc(conversationId)));
     if (!chat || !canSeeConversation(member, chat)) throw notFound('El chat');
     if (chat.status !== 'abierta') throw conflict('cerrado', 'El chat está cerrado. Reabrilo primero');
@@ -320,13 +324,11 @@ export async function assignChat(
       entityId: chat.id,
       summary: `${chat.contact.name}: de ${chat.assigneeName ?? 'la cola'} a ${target?.name ?? `la cola de ${team.name}`}`,
     });
-    return { previous: chat.assigneeId, toQueue: target === null };
+    return target === null;
   });
 
   if (!toQueue) return { id: request.memberId, name: null };
-  // A la cola de un equipo: se reparte de inmediato a alguien distinto.
-  const result = await autoAssign(tenant.id, conversationId, {
-    excludeIds: [previous, member.role === 'asesor' ? member.id : null].filter((x) => x !== null),
-  });
+  // A la cola de un equipo: se reparte de inmediato, a alguien distinto de quien lo soltó.
+  const result = await autoAssign(tenant.id, conversationId);
   return { id: result.id, name: null };
 }

@@ -30,6 +30,8 @@ export function AssignDialog({ chat, open, onClose }: { chat: Conversation; open
     .filter((m) => m.active && m.role !== 'lectura' && m.id !== chat.assigneeId)
     .sort((a, b) => Number(b.teamIds.includes(chat.teamId)) - Number(a.teamIds.includes(chat.teamId)) || a.openCount - b.openCount);
   const others = teams.filter((t) => t.id !== chat.teamId || chat.assigneeId !== null);
+  // Un asesor que suelta un chat siempre explica por qué.
+  const mustExplain = me.role === 'asesor';
 
   const save = async () => {
     const done = await run(
@@ -55,7 +57,7 @@ export function AssignDialog({ chat, open, onClose }: { chat: Conversation; open
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!target} loading={pending} onClick={() => void save()}>
+          <Button variant="primary" disabled={!target || (mustExplain && !note.trim())} loading={pending} onClick={() => void save()}>
             {mode === 'equipo' ? 'Enviar al equipo' : 'Asignar'}
           </Button>
         </>
@@ -79,7 +81,7 @@ export function AssignDialog({ chat, open, onClose }: { chat: Conversation; open
           {(mode === 'persona' ? people : others).map((item) => {
             const person = 'role' in item ? item : null;
             return (
-              <li key={item.id} className="border-b border-line last:border-0">
+              <li key={item.id} role="none" className="border-b border-line last:border-0">
                 <button
                   type="button"
                   role="radio"
@@ -104,7 +106,7 @@ export function AssignDialog({ chat, open, onClose }: { chat: Conversation; open
             );
           })}
         </ul>
-        <Field label="Nota para quien recibe" optional hint="Queda en el chat como nota interna">
+        <Field label="Nota para quien recibe" optional={!mustExplain} hint="Queda en el chat como nota interna">
           {(p) => (
             <Textarea {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Qué necesita el cliente y qué falta" />
           )}
@@ -182,7 +184,7 @@ export function TemplateDialog({
         <div className="grid gap-4 md:grid-cols-2">
           <ul role="radiogroup" aria-label="Plantillas" className="flex flex-col gap-1.5">
             {usable.map((t) => (
-              <li key={t.id}>
+              <li key={t.id} role="none">
                 <button
                   type="button"
                   role="radio"

@@ -80,7 +80,7 @@ export function Avatar({
           height: size - inset * 2,
           fontSize: Math.max(9, (size - inset * 2) * 0.36),
           color,
-          background: `color-mix(in oklab, ${color} 18%, var(--raised))`,
+          background: `color-mix(in oklab, ${color} var(--tint), var(--raised))`,
         }}
       >
         {initials(name)}

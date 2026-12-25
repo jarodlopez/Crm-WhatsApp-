@@ -85,7 +85,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         total.created += r.created;
         total.updated += r.updated;
         total.skipped += r.skipped;
-        total.errors.push(...r.errors.map((e) => ({ ...e, row: e.row + i })));
+        // Como se ve en Excel: la fila 1 es el encabezado.
+        total.errors.push(...r.errors.map((e) => ({ ...e, row: e.row + i + 1 })));
         setProgress(Math.min(100, Math.round(((i + BATCH) / file.rows.length) * 100)));
         setResult({ ...total });
       }

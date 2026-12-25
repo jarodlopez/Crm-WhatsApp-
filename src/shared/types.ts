@@ -498,7 +498,10 @@ export interface Conversation {
   sla: SlaState;
   cycle: number;
   reassignments: number;
+  /** Quién lo atendió antes: "volver con la misma persona" */
   lastAssigneeId: string | null;
+  /** Quienes lo devolvieron a la cola en este ciclo: el reparto no se los regresa */
+  releasedBy: string[];
   openedAt: number;
   closedAt: number | null;
   closedBy: string | null;

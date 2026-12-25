@@ -334,6 +334,7 @@ async function write(
       assigneeName: silent ? base.assigneeName : (owner?.name ?? null),
       assignedAt: silent ? base.assignedAt : owner ? now : null,
       lastAssigneeId: base.assigneeId ?? base.lastAssigneeId,
+      releasedBy: [],
       unread: silent ? 0 : 1,
       skill: rule?.then.skill ?? null,
       memberIds: rule?.then.memberIds ?? [],

@@ -7,6 +7,13 @@ const alias = {
   'server-only': fileURLToPath(new URL('./tests/server-only.ts', import.meta.url)),
 };
 
+const integration = {
+  setupFiles: ['tests/integration/setup.ts'],
+  environment: 'node',
+  testTimeout: 30_000,
+  hookTimeout: 60_000,
+};
+
 export default defineConfig({
   resolve: { alias },
   test: {
@@ -28,12 +35,21 @@ export default defineConfig({
       {
         resolve: { alias },
         test: {
+          ...integration,
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
-          setupFiles: ['tests/integration/setup.ts'],
-          environment: 'node',
-          testTimeout: 30_000,
-          hookTimeout: 60_000,
+          exclude: ['tests/integration/demo.test.ts'],
+          sequence: { groupOrder: 1 },
+        },
+      },
+      {
+        // Recarga miles de documentos: va sola para no frenar a las demás en el emulador.
+        resolve: { alias },
+        test: {
+          ...integration,
+          name: 'integration-demo',
+          include: ['tests/integration/demo.test.ts'],
+          sequence: { groupOrder: 2 },
         },
       },
     ],

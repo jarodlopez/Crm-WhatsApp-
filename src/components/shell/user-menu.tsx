@@ -123,11 +123,8 @@ export function UserMenu({ side = 'right' }: { side?: 'right' | 'bottom' | 'top'
       side={side}
       items={items}
       trigger={
-        <button
-          type="button"
-          aria-label={`Tu cuenta: ${me.name}, ${AVAILABILITY_LABEL[me.availability]}`}
-          className="tap rounded-full"
-        >
+        <button type="button" className="tap rounded-full">
+          <span className="sr-only">{`Tu cuenta: ${me.name}, ${AVAILABILITY_LABEL[me.availability]}`}</span>
           <Avatar
             name={me.name}
             seed={me.id}

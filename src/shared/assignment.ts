@@ -106,19 +106,10 @@ export function chooseAssignee(input: AssignInput): AssignResult {
   const { policy, cursor } = input;
   const none = (reason: string): AssignResult => ({ id: null, name: null, reason, cursor });
 
-  if (policy.strategy === 'manual') return none('Asignación manual: queda en la cola');
-
-  let pool = input.members.filter((m) => exclusionOf(m, input) === null);
-  if (pool.length === 0) return none('Nadie disponible: queda en la cola');
-
-  // Los supervisores reciben solo si no hay asesores libres.
-  const agents = pool.filter((m) => m.role === 'asesor');
-  if (agents.length > 0) pool = agents;
-
-  if (input.onlyIds && input.onlyIds.length > 0) {
-    const fixed = pool.filter((m) => input.onlyIds!.includes(m.id));
-    if (fixed.length > 0) pool = fixed;
-  }
+  // Si una regla fija personas y alguna está libre, solo cuentan ellas.
+  const free = input.members.filter((m) => exclusionOf(m, input) === null);
+  const fixed = free.filter((m) => input.onlyIds?.includes(m.id));
+  const eligible = fixed.length > 0 ? fixed : free;
 
   const pick = (c: Candidate, reason: string, next = cursor): AssignResult => ({
     id: c.id,
@@ -127,10 +118,17 @@ export function chooseAssignee(input: AssignInput): AssignResult {
     cursor: next,
   });
 
+  // Vale también con reparto manual: es una opción aparte de cada equipo.
   if (policy.sticky && input.previousId) {
-    const previous = pool.find((m) => m.id === input.previousId);
+    const previous = eligible.find((m) => m.id === input.previousId);
     if (previous) return pick(previous, 'Ya lo había atendido');
   }
+  if (policy.strategy === 'manual') return none('Asignación manual: queda en la cola');
+  if (eligible.length === 0) return none('Nadie disponible: queda en la cola');
+
+  // Los supervisores reciben solo si no hay asesores libres.
+  const agents = eligible.filter((m) => m.role === 'asesor');
+  const pool = agents.length > 0 ? agents : eligible;
 
   if (input.skill) {
     const skilled = pool.filter((m) => m.skills.includes(input.skill!));

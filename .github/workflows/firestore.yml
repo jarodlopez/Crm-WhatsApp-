@@ -1,0 +1,42 @@
+name: Publicar reglas de Firestore
+
+# Publica firestore.rules y firestore.indexes.json cuando cambian en main.
+# Necesita el secreto FIREBASE_SERVICE_ACCOUNT (el mismo JSON que usa Vercel).
+# Sin él, no hace nada: podés publicarlas a mano como explica SETUP.md.
+
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules, firestore.indexes.json, .github/workflows/firestore.yml]
+  workflow_dispatch:
+
+concurrency: firestore
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CUENTA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v6
+        if: env.CUENTA != ''
+      - uses: actions/setup-node@v6
+        if: env.CUENTA != ''
+        with:
+          node-version: 24
+      - name: Publicar
+        if: env.CUENTA != ''
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/cuenta.json
+        run: |
+          printf '%s' "$CUENTA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          PROYECTO=$(node -p "JSON.parse(require('fs').readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8')).project_id")
+          npx --yes firebase-tools@16.0.1 deploy --only firestore --project "$PROYECTO" --non-interactive
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+      - name: Sin configurar
+        if: env.CUENTA == ''
+        run: echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT. Publicá las reglas a mano (SETUP.md, paso 2)."

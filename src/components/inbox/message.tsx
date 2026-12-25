@@ -236,7 +236,7 @@ export function MessageItem({
             ))}
           </div>
         )}
-        <p className="mt-1 flex items-center justify-end gap-1.5 text-2xs text-ink-3">
+        <p className={clsx('mt-1 flex items-center justify-end gap-1.5 text-2xs', own || note ? 'text-ink-2' : 'text-ink-3')}>
           {message.type === 'plantilla' && <span>Plantilla</span>}
           {own && !grouped && message.authorName && <span className="truncate">{message.authorName}</span>}
           <time className="num">{time}</time>

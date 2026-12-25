@@ -3,7 +3,7 @@ import { forget, getTenant } from '@/server/refs';
 import { recountOpenChats, tick } from '@/server/services/tick';
 import { MINUTE } from '@/shared/time';
 import type { AssignmentPolicy, RoutingRule } from '@/shared/types';
-import { business, call, chatById, customerWrites, memberOf, messageId, messagesOf, type Business } from './helpers';
+import { business, call, chatById, customerWrites, memberOf, messageId, messagesOf, newPhone, type Business } from './helpers';
 
 let b: Business;
 
@@ -87,9 +87,41 @@ describe('reparto automático', () => {
     expect(chat.assigneeId).toBeNull();
     expect((await run()).assigned).toBe(0);
   });
+
+  it('en modo manual, un cliente que vuelve regresa con quien lo atendió', async () => {
+    await policy({ strategy: 'manual' });
+    const from = { phone: newPhone() };
+    const chat = await customerWrites(b, 'Hola', from);
+    await call(b.id, b.people.luis, 'POST', `chats/${chat.id}/tomar`);
+    expect((await call(b.id, b.people.luis, 'POST', `chats/${chat.id}/cerrar`, { reason: '' })).status).toBe(200);
+    const again = await customerWrites(b, 'Una consulta más', from);
+    expect(again).toMatchObject({ id: chat.id, status: 'abierta', assigneeId: b.people.luis.id });
+  });
 });
 
 describe('a mano', () => {
+  it('lo que alguien devuelve a la cola no le regresa solo', async () => {
+    await Promise.all(
+      [b.people.luis.id, b.people.supervisor.id].map((id) =>
+        b.refs.members.doc(id).update({ availability: 'ausente' }),
+      ),
+    );
+    const chat = await customerWrites(b);
+    expect(chat.assigneeId).toBe(b.people.ana.id);
+    const back = await call(b.id, b.people.ana, 'POST', `chats/${chat.id}/asignar`, {
+      teamId: 'atencion',
+      note: 'No es de mi área',
+    });
+    expect(back.status).toBe(200);
+    await run();
+    expect((await chatById(b, chat.id)).assigneeId).toBeNull();
+    // Otro cliente sí le llega, y el chat devuelto espera a otra persona.
+    expect((await customerWrites(b)).assigneeId).toBe(b.people.ana.id);
+    await b.refs.members.doc(b.people.luis.id).update({ availability: 'disponible' });
+    await run();
+    expect((await chatById(b, chat.id)).assigneeId).toBe(b.people.luis.id);
+  });
+
   it('si dos toman el mismo chat, gana uno solo', async () => {
     await policy({ strategy: 'manual' });
     const chat = await customerWrites(b);

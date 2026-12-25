@@ -108,6 +108,20 @@ describe('estrategias', () => {
     expect(chooseAssignee(base).id).toBe('a');
   });
 
+  it('vuelve con la misma persona también con reparto manual o si es supervisor', () => {
+    const members = [agent('a'), agent('jefe', { role: 'supervisor' })];
+    const manual = input('manual', members, { previousId: 'jefe' });
+    const sticky = { ...manual, policy: { ...manual.policy, sticky: true } };
+    expect(chooseAssignee(sticky)).toMatchObject({ id: 'jefe', reason: 'Ya lo había atendido' });
+    expect(chooseAssignee({ ...sticky, previousId: 'otro' }).id).toBeNull();
+    expect(chooseAssignee({ ...sticky, excludeIds: ['jefe'] }).id).toBeNull();
+  });
+
+  it('una regla que fija a un supervisor le gana a los asesores libres', () => {
+    const members = [agent('a'), agent('jefe', { role: 'supervisor' })];
+    expect(chooseAssignee(input('carga', members, { onlyIds: ['jefe'] })).id).toBe('jefe');
+  });
+
   it('usa supervisores solo si no hay asesores libres', () => {
     const boss = agent('jefe', { role: 'supervisor' });
     expect(chooseAssignee(input('carga', [boss, agent('a', { openCount: 8 })])).id).toBe('a');

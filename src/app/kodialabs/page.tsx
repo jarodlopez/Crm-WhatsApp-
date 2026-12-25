@@ -434,7 +434,7 @@ export default function PlatformPage() {
           action={dialog.tenant.status === 'activo' ? 'Suspender' : 'Reactivar'}
           danger={dialog.tenant.status === 'activo'}
           onConfirm={async () => {
-            const done = await run(() => api('PATCH', `negocios/${dialog.tenant.id}`, { status: dialog.tenant.status === 'activo' ? 'suspendido' : 'activo' }), 'Listo');
+            const done = await run(() => api('PATCH', `negocios/${dialog.tenant.id}`, { status: dialog.tenant.status === 'activo' ? 'suspendido' : 'activo' }), dialog.tenant.status === 'activo' ? 'Negocio suspendido' : 'Negocio reactivado');
             if (done) load();
             return done;
           }}

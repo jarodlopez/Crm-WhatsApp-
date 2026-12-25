@@ -48,6 +48,9 @@
   --chart-2: #4f8fe3;
   --chart-muted: #6b7465;
 
+  /* Cuánto color lleva el fondo de avatares y etiquetas */
+  --tint: 15%;
+
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -12px rgb(0 0 0 / 0.7);
   --veil: rgb(4 5 3 / 0.72);
 }
@@ -63,7 +66,7 @@
   --line-strong: #bcc5b0;
   --ink: #14170f;
   --ink-2: #4c5545;
-  --ink-3: #67705f;
+  --ink-3: #5f6857;
 
   --lime: #b4ea1f;
   --lime-hover: #a6db14;
@@ -75,25 +78,27 @@
   --note: #fdf3d3;
   --note-line: #ecd894;
 
-  --ok: #14783f;
+  --ok: #116a37;
   --warn: #915800;
-  --bad: #c22b1f;
+  --bad: #b8281d;
   --info: #1a62b0;
 
   --c-gris: #5d6757;
   --c-lima: #4c6b00;
-  --c-verde: #14783f;
-  --c-cian: #0b7073;
+  --c-verde: #116a37;
+  --c-cian: #0a686b;
   --c-azul: #1a62b0;
   --c-violeta: #6644c9;
   --c-rosa: #b02a72;
-  --c-rojo: #c22b1f;
-  --c-naranja: #a84c06;
-  --c-ambar: #8a5a00;
+  --c-rojo: #b8281d;
+  --c-naranja: #9c4605;
+  --c-ambar: #835500;
 
   --chart-1: #5f8300;
   --chart-2: #1a62b0;
   --chart-muted: #8d9685;
+
+  --tint: 8%;
 
   --shadow: 0 16px 40px -16px rgb(30 40 15 / 0.28);
   --veil: rgb(20 24 14 / 0.42);
@@ -208,6 +213,10 @@
   :focus-visible {
     outline: 2px solid var(--lime-text);
     outline-offset: 2px;
+  }
+
+  .scroll-thin:focus-visible {
+    outline-offset: -2px;
   }
 
   button,

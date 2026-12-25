@@ -149,7 +149,7 @@ async function distributeQueue(tenant: Tenant): Promise<number> {
   for (const chat of queue) {
     const strategy = teams.get(chat.teamId)?.assignment.strategy;
     if (!strategy || strategy === 'manual') continue;
-    const key = `${chat.teamId}/${chat.skill ?? ''}/${chat.memberIds.join()}`;
+    const key = [chat.teamId, chat.skill, chat.memberIds.join(), chat.releasedBy.join()].join('/');
     if (full.has(key)) continue;
     if ((await autoAssign(tenant.id, chat.id)).id) count++;
     else full.add(key);
