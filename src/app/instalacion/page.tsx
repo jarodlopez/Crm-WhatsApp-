@@ -100,13 +100,15 @@ export default function SetupPage() {
         </p>
       </div>
 
-      <Section title="Conexión">
-        <ul>
-          <Row check={{ id: 'c', label: 'NEXT_PUBLIC_FIREBASE_CONFIG', state: status.client ? 'ok' : 'falta', detail: status.client ? 'La aplicación sabe a qué proyecto conectarse' : 'Configuración web de Firebase. Después de ponerla en Vercel hay que volver a desplegar' }} />
-          <Row check={{ id: 's', label: 'FIREBASE_SERVICE_ACCOUNT', state: status.server ? 'ok' : 'falta', detail: status.server ? 'El servidor puede leer y escribir' : 'Archivo JSON de la cuenta de servicio, completo' }} />
-          <Row check={{ id: 'k', label: 'SETUP_KEY', state: status.open ? 'ok' : 'aviso', detail: status.open ? 'Usala abajo. Borrala de Vercel al terminar' : 'Sin ella no se puede revisar ni crear cuentas desde aquí. Si ya terminaste, está bien así' }} />
-        </ul>
-      </Section>
+      {!checks && (
+        <Section title="Conexión">
+          <ul>
+            <Row check={{ id: 'c', label: 'NEXT_PUBLIC_FIREBASE_CONFIG', state: status.client ? 'ok' : 'falta', detail: status.client ? 'La aplicación sabe a qué proyecto conectarse' : 'Configuración web de Firebase. Después de ponerla en Vercel hay que volver a desplegar' }} />
+            <Row check={{ id: 's', label: 'FIREBASE_SERVICE_ACCOUNT', state: status.server ? 'ok' : 'falta', detail: status.server ? 'El servidor puede leer y escribir' : 'Archivo JSON de la cuenta de servicio, completo' }} />
+            <Row check={{ id: 'k', label: 'SETUP_KEY', state: status.open ? 'ok' : 'aviso', detail: status.open ? 'Usala abajo. Borrala de Vercel al terminar' : 'Sin ella no se puede revisar ni crear cuentas desde aquí. Si ya terminaste, está bien así' }} />
+          </ul>
+        </Section>
+      )}
 
       {status.open && (
         <Section title="Revisión completa">

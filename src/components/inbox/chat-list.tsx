@@ -180,7 +180,7 @@ export function ChatList({
     <section aria-label="Chats" className="flex h-full min-h-0 flex-col bg-panel">
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
         <h1 className="sr-only">Bandeja</h1>
-        <SearchInput label="Buscar nombre, teléfono o correo" value={query} onChange={setQuery} className="flex-1" />
+        <SearchInput label="Buscar nombre o teléfono" value={query} onChange={setQuery} className="flex-1" />
         <Popover
           trigger={<IconButton label="Filtros" icon={ListFilter} active={active > 0} badge={active} className="relative" />}
           className="p-4"

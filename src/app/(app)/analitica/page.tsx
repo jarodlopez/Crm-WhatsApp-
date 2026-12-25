@@ -8,7 +8,7 @@ import { errorText } from '@/client/api';
 import { useNow } from '@/client/clock';
 import { duration, percent } from '@/client/format';
 import { useWorkspace } from '@/client/session';
-import { ChartCard, GoalMeter, HeatMap, RankBars, TrendChart } from '@/components/charts';
+import { DataTable, ChartCard, GoalMeter, HeatMap, RankBars, TrendChart } from '@/components/charts';
 import { Page, Section } from '@/components/shell/page';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -374,14 +374,14 @@ export default function AnalyticsPage() {
             <Section title="Campañas" description="Resultados de lo enviado en el periodo">
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 {[
-                  ['Enviados', format.number(r.campaigns.enviados ?? 0)],
-                  ['Entregados', format.number(r.campaigns.entregados ?? 0)],
-                  ['Leídos', format.number(r.campaigns.leidos ?? 0)],
-                  ['Respondieron', format.number(r.campaigns.respondidos ?? 0)],
-                  ['Compraron', format.number(r.campaigns.convertidos ?? 0)],
-                  ['Bajas', format.number(r.campaigns.bajas ?? 0)],
-                  ['Ventas', format.money(r.campaigns.ingresos ?? 0)],
-                  ['Costo estimado', `US$ ${format.number(r.campaigns.costo ?? 0, 2)}`],
+                  ['Enviados', format.number(r.campaigns.totals.enviados)],
+                  ['Entregados', format.number(r.campaigns.totals.entregados)],
+                  ['Leídos', format.number(r.campaigns.totals.leidos)],
+                  ['Respondieron', format.number(r.campaigns.totals.respondidos)],
+                  ['Compraron', format.number(r.campaigns.totals.convertidos)],
+                  ['Bajas', format.number(r.campaigns.totals.bajas)],
+                  ['Ventas', format.money(r.campaigns.totals.ingresos)],
+                  ['Costo estimado', `US$ ${format.number(r.campaigns.totals.costo, 2)}`],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="text-xs text-ink-3">{label}</dt>
@@ -391,6 +391,24 @@ export default function AnalyticsPage() {
               </dl>
             </Section>
           </div>
+
+          {r.campaigns.rows.length > 0 && (
+            <Section title="Cada campaña" description="Los porcentajes son sobre lo entregado">
+              <DataTable
+                caption="Resultados por campaña"
+                headers={['Campaña', 'Entregados', 'Leídos', 'Respondieron', 'Compraron', 'Ventas', 'Costo estimado']}
+                rows={r.campaigns.rows.map((c) => [
+                  c.name,
+                  format.number(c.entregados),
+                  percent(pct(c.leidos, c.entregados)),
+                  percent(pct(c.respondidos, c.entregados)),
+                  format.number(c.convertidos),
+                  format.money(c.ingresos),
+                  `US$ ${format.number(c.costo, 2)}`,
+                ])}
+              />
+            </Section>
+          )}
         </div>
       )}
     </Page>

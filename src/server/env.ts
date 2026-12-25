@@ -83,8 +83,8 @@ export const env = {
     },
   },
   /**
-   * El simulador firma sus webhooks igual que Meta. Sin META_APP_SECRET usa una
-   * clave derivada de la de cifrado: nunca una clave fija en el código.
+   * El simulador firma sus mensajes igual que Meta, pero solo dentro del servidor:
+   * la dirección pública del webhook acepta únicamente la firma de META_APP_SECRET.
    */
   get simulatorSecret(): string {
     return `simulador:${read('ENCRYPTION_KEY') || read('CRON_SECRET') || 'solo-desarrollo'}`;

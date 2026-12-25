@@ -1,15 +1,14 @@
 import 'server-only';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
-import type { Member, Role, Tenant, UserProfile, WeekSchedule } from '@/shared/types';
+import { myChats } from '@/shared/queries';
+import type { Conversation, Member, Role, Tenant, UserProfile, WeekSchedule } from '@/shared/types';
 import { conflict, invalid, notFound } from '../errors';
 import { auth, db } from '../firebase';
 import { runQuery } from '../query';
 import { getTeams, read, tenantRefs } from '../refs';
 import { audit, type ActorInfo } from '../writers';
 import { assignChat } from './assign';
-import { myChats } from '@/shared/queries';
-import type { Conversation } from '@/shared/types';
 
 /** Cuentas de Firebase Auth y membresías por negocio. */
 

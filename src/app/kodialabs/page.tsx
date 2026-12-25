@@ -61,7 +61,7 @@ function NewTenant({ plans, onClose, onCreated }: { plans: Plan[]; onClose: () =
   const [form, setForm] = useState({ name: '', industry: 'otro' as Industry, planId: active[0]?.id ?? '', country: 'NI', timezone: 'America/Managua', currency: 'USD', adminName: '', adminEmail: '' });
   const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
   const zones = useMemo(() => timezoneOptions('America/Managua'), []);
-  const currencies = useMemo(currencyOptions, []);
+  const currencies = useMemo(() => currencyOptions(), []);
   return (
     <Dialog
       open

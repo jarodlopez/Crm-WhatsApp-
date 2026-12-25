@@ -42,6 +42,7 @@ function everyQuery(): q.QuerySpec[] {
     q.recipientsStuck('c', 1),
     q.activeCampaigns(),
     q.statsBetween('2026-01-01', '2026-01-31'),
+    q.campaignsBetween(1, 2),
     q.leadSearch('ana', 50),
     q.leadsWithKeys(['t:1'], 10),
     q.possibleDuplicates(100),

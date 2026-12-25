@@ -12,10 +12,9 @@ import { defer } from '../defer';
 import { db } from '../firebase';
 import { runQuery } from '../query';
 import { getTeams, read, tenantRefs } from '../refs';
-import { notify } from '../writers';
+import { notify, SYSTEM } from '../writers';
 import { addEvent, autoAssign } from './assign';
 import { advanceAll } from './campaigns';
-import { SYSTEM } from '../writers';
 
 /**
  * Trabajo periódico: SLA, cola, campañas y recordatorios. Lo disparan las
@@ -187,20 +186,23 @@ export async function touchPresence(tenant: Tenant, member: Member): Promise<voi
   await tenantRefs(tenant.id).members.doc(member.id).update({ lastSeenAt: now });
 }
 
+/** Chats abiertos de cada persona, contados de nuevo: de esto depende el reparto por carga. */
+export async function recountOpenChats(tenantId: string): Promise<void> {
+  const refs = tenantRefs(tenantId);
+  const members = (await refs.members.get()).docs.map((d) => read<Member>(d)!);
+  await Promise.all(
+    members.map(async (m) => {
+      const mine = refs.conversations.where('status', '==', 'abierta').where('assigneeId', '==', m.id);
+      const { count } = (await mine.count().get()).data();
+      if (count !== m.openCount) await refs.members.doc(m.id).update({ openCount: count });
+    }),
+  );
+}
+
 /** Una vez al día: corrige contadores que se hayan desviado y limpia avisos viejos. */
 export async function dailyMaintenance(tenant: Tenant): Promise<void> {
   const refs = tenantRefs(tenant.id);
-  const members = (await refs.members.get()).docs.map((d) => read<Member>(d)!);
-  for (const m of members) {
-    const { count } = (
-      await refs.conversations
-        .where('status', '==', 'abierta')
-        .where('assigneeId', '==', m.id)
-        .count()
-        .get()
-    ).data();
-    if (count !== m.openCount) await refs.members.doc(m.id).update({ openCount: count });
-  }
+  await recountOpenChats(tenant.id);
   const old = await refs.notifications
     .where('at', '<', Date.now() - 45 * 24 * 60 * MINUTE)
     .limit(400)

@@ -40,7 +40,7 @@ export function BusinessSettings() {
   const [ask, setAsk] = useState(false);
   const { run } = useAction();
   const zones = useMemo(() => timezoneOptions(tenant.timezone), [tenant.timezone]);
-  const currencies = useMemo(currencyOptions, []);
+  const currencies = useMemo(() => currencyOptions(), []);
 
   return (
     <div className="flex flex-col gap-5">

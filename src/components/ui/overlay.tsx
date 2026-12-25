@@ -301,7 +301,7 @@ export function Tabs<T extends string>({
           <RadixTabs.Trigger
             key={t.value}
             value={t.value}
-            className="group relative flex h-11 shrink-0 items-center gap-1 px-2 text-[0.8125rem] font-medium text-ink-3 transition-colors hover:text-ink data-[state=active]:text-ink"
+            className="group relative flex h-11 shrink-0 items-center gap-1 px-[0.4rem] text-[0.8125rem] font-medium text-ink-3 transition-colors hover:text-ink data-[state=active]:text-ink"
           >
             {t.label}
             {t.count ? (

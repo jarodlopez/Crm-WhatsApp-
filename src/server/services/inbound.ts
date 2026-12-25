@@ -6,7 +6,7 @@ import { isKeywordMessage, matchRule } from '@/shared/routing';
 import { onCustomerMessage, startSla } from '@/shared/sla';
 import { stat, type StatDelta } from '@/shared/stats';
 import { truncate } from '@/shared/text';
-import { DAY, zoned } from '@/shared/time';
+import { DAY, MINUTE, zoned } from '@/shared/time';
 import type {
   Campaign,
   Channel,
@@ -68,7 +68,20 @@ export async function ingestMessage(
   if (result.campaignId) refreshCampaignSoon(tenantId, result.campaignId);
   if (result.autoReply) await sendAuto(tenant, result.conversationId, result.autoReply);
   if (result.mediaId) defer(() => fetchMedia(tenant, channel, result, incoming));
+  touchChannel(tenantId, channel);
   return result;
+}
+
+/** "Último mensaje" del número en Ajustes. Una escritura cada diez minutos como mucho. */
+const touched = new Map<string, number>();
+function touchChannel(tenantId: string, channel: Channel): void {
+  const now = Date.now();
+  const last = Math.max(channel.lastInboundAt ?? 0, touched.get(`${tenantId}/${channel.id}`) ?? 0);
+  if (now - last < 10 * MINUTE) return;
+  touched.set(`${tenantId}/${channel.id}`, now);
+  defer(async () => {
+    await tenantRefs(tenantId).channels.doc(channel.id).update({ lastInboundAt: now });
+  });
 }
 
 async function write(

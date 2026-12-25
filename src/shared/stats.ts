@@ -1,4 +1,4 @@
-import type { CampaignStats, SlaMetric, Stage } from './types';
+import type { Campaign, CampaignStats, SlaMetric, Stage } from './types';
 import { eachDay, weekdayOf } from './time';
 
 /**
@@ -46,7 +46,6 @@ export interface StatDoc {
   next: Timing;
   res: Timing;
   agents: Record<string, AgentStats>;
-  camp: Omit<CampaignStats, 'audiencia' | 'sinConsentimiento' | 'sinTelefono'>;
 }
 
 export type StatDelta = { [key: string]: number | string | StatDelta };
@@ -138,8 +137,6 @@ export const stat = {
     leads: { lost: sign },
     lost: { [safeKey(reason || 'Sin motivo')]: sign },
   }),
-
-  campaign: (delta: Partial<StatDoc['camp']>): StatDelta => ({ camp: delta as StatDelta }),
 };
 
 /**
@@ -212,6 +209,39 @@ export interface AgentRow {
   resolution: TimingSummary;
 }
 
+export type CampaignTotals = Omit<CampaignStats, 'audiencia' | 'sinConsentimiento' | 'sinTelefono'>;
+export interface CampaignRow extends CampaignTotals {
+  id: string;
+  name: string;
+}
+
+const NO_CAMPAIGNS: CampaignTotals = {
+  enviados: 0,
+  entregados: 0,
+  leidos: 0,
+  respondidos: 0,
+  convertidos: 0,
+  fallidos: 0,
+  bajas: 0,
+  ingresos: 0,
+  costo: 0,
+};
+
+/** Suma las campañas lanzadas en el periodo. Cada una ya trae sus totales contados. */
+function campaignReport(campaigns: Pick<Campaign, 'id' | 'name' | 'stats'>[]): Report['campaigns'] {
+  const totals = { ...NO_CAMPAIGNS };
+  const keys = Object.keys(NO_CAMPAIGNS) as (keyof CampaignTotals)[];
+  const rows = campaigns.map((c) => {
+    const row: CampaignRow = { id: c.id, name: c.name, ...NO_CAMPAIGNS };
+    for (const key of keys) {
+      row[key] = c.stats[key] ?? 0;
+      totals[key] += row[key];
+    }
+    return row;
+  });
+  return { totals, rows };
+}
+
 export interface Report {
   from: string;
   to: string;
@@ -233,7 +263,7 @@ export interface Report {
   lost: { reason: string; count: number }[];
   agents: AgentRow[];
   teams: AgentRow[];
-  campaigns: StatDoc['camp'];
+  campaigns: { totals: CampaignTotals; rows: CampaignRow[] };
 }
 
 export type PartialStatDoc = Pick<StatDoc, 'date' | 'teamId'> & Partial<Record<string, unknown>>;
@@ -252,7 +282,12 @@ function rowFrom(id: string, s: Partial<AgentStats>): AgentRow {
   };
 }
 
-export function buildReport(docs: PartialStatDoc[], from: string, to: string): Report {
+export function buildReport(
+  docs: PartialStatDoc[],
+  from: string,
+  to: string,
+  campaigns: Pick<Campaign, 'id' | 'name' | 'stats'>[] = [],
+): Report {
   const all = {} as Record<string, unknown>;
   const byDay = new Map<string, Partial<StatDoc>>();
   const byTeam = new Map<string, Partial<StatDoc>>();
@@ -346,18 +381,7 @@ export function buildReport(docs: PartialStatDoc[], from: string, to: string): R
         res: t.res,
       }),
     ),
-    campaigns: {
-      enviados: 0,
-      entregados: 0,
-      leidos: 0,
-      respondidos: 0,
-      convertidos: 0,
-      fallidos: 0,
-      bajas: 0,
-      ingresos: 0,
-      costo: 0,
-      ...total.camp,
-    },
+    campaigns: campaignReport(campaigns),
   };
 }
 

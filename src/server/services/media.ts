@@ -54,14 +54,14 @@ interface MediaDoc {
   createdAt: number;
 }
 
-const useBucket = () => Boolean(env.mediaBucket);
+const inBucket = () => Boolean(env.mediaBucket);
 const bucketFile = (tenantId: string, id: string) =>
   getStorage(firebaseApp()).bucket(env.mediaBucket).file(`negocios/${tenantId}/${id}`);
 
 export function maxSize(mime: string): number | null {
   const limit = ALLOWED[mime];
   if (!limit) return null;
-  return useBucket() ? limit : Math.min(limit, FIRESTORE_MAX);
+  return inBucket() ? limit : Math.min(limit, FIRESTORE_MAX);
 }
 
 export async function createUpload(
@@ -154,7 +154,7 @@ export async function finishUpload(tenantId: string, member: Member, id: string)
     await db().recursiveDelete(ref);
     throw invalid('El contenido del archivo no corresponde a su tipo');
   }
-  if (useBucket()) {
+  if (inBucket()) {
     await bucketFile(tenantId, id).save(data, { contentType: media.mime, resumable: false });
     await ref.update({ state: 'lista', where: 'bucket' });
     const chunks = await ref.collection('chunks').listDocuments();
@@ -175,7 +175,7 @@ export async function storeMedia(
   id: string,
   file: { name: string; mime: string; data: Buffer; conversationId: string },
 ): Promise<MediaRef> {
-  if (!useBucket() && file.data.length > FIRESTORE_MAX) {
+  if (!inBucket() && file.data.length > FIRESTORE_MAX) {
     throw invalid('El archivo supera los 5 MB. Activá Cloud Storage para recibirlo');
   }
   const ref = tenantRefs(tenantId).media.doc(id);
@@ -186,13 +186,13 @@ export async function storeMedia(
     size: file.data.length,
     chunks,
     state: 'lista',
-    where: useBucket() ? 'bucket' : 'firestore',
+    where: inBucket() ? 'bucket' : 'firestore',
     createdBy: '',
     conversationId: file.conversationId,
     quickReplyId: null,
     createdAt: Date.now(),
   };
-  if (useBucket()) {
+  if (inBucket()) {
     await bucketFile(tenantId, id).save(file.data, { contentType: file.mime, resumable: false });
   } else {
     for (let i = 0; i < chunks; i++) {

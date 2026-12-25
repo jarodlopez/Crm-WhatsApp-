@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { newId } from '@/client/api';
 import { useWorkspace } from '@/client/session';
 import { Section } from '@/components/shell/page';
-import { Button, IconButton } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/button';
 import { Checkbox, Input, Switch } from '@/components/ui/form';
 import { WEEKDAYS } from '@/shared/schedule';
 import { dateKey } from '@/shared/time';

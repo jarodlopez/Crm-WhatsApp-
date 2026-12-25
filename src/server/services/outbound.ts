@@ -242,6 +242,8 @@ export async function sendReply(
     if (chat.status !== 'abierta') throw conflict('cerrado', 'El chat está cerrado. Reabrilo primero');
     const now = Date.now();
     assertWindow(chat, now);
+    // Antes de guardar: si no, el mensaje quedaría "en cola" para siempre.
+    const channel = await usableChannel(tenant.id, chat.channelId);
     const quoted = input.replyTo
       ? read<Message>(await tx.get(chatRef.collection('messages').doc(input.replyTo)))
       : null;
@@ -267,11 +269,10 @@ export async function sendReply(
     if (created && input.mediaId) {
       tx.update(refs.media.doc(input.mediaId), { conversationId });
     }
-    return { chat, message, created };
+    return { chat, message, created, channel };
   });
   if (!prepared.created) return { id: input.id, status: 'en_cola' };
-  const channel = await usableChannel(tenant.id, prepared.chat.channelId);
-  const outcome = await deliver(tenant, channel, prepared.chat, prepared.message);
+  const outcome = await deliver(tenant, prepared.channel, prepared.chat, prepared.message);
   return { id: input.id, status: outcome.ok ? 'enviado' : 'fallido' };
 }
 
@@ -336,18 +337,18 @@ export async function sendTemplateReply(
     const chat = read<Conversation>(chatSnap!);
     assertCanWrite(member, chat);
     if (chat.status !== 'abierta') throw conflict('cerrado', 'El chat está cerrado. Reabrilo primero');
+    const channel = await usableChannel(tenant.id, chat.channelId);
+    if (template.channelId !== channel.id) throw invalid('Esa plantilla es de otro número');
     const message: Message = {
       ...templateMessage(input.id, Date.now(), template, input.variables, text),
       authorId: member.id,
       authorName: member.name,
     };
     const created = queueMessage(tx, tenant.id, chat, message, read<Message>(messageSnap!));
-    return { chat, message, created };
+    return { chat, message, created, channel };
   });
   if (!prepared.created) return { id: input.id, status: 'en_cola' };
-  const channel = await usableChannel(tenant.id, prepared.chat.channelId);
-  if (template.channelId !== channel.id) throw invalid('Esa plantilla es de otro número');
-  const outcome = await deliver(tenant, channel, prepared.chat, prepared.message);
+  const outcome = await deliver(tenant, prepared.channel, prepared.chat, prepared.message);
   return { id: input.id, status: outcome.ok ? 'enviado' : 'fallido' };
 }
 
@@ -359,10 +360,11 @@ export async function retryMessage(
 ): Promise<{ id: string; status: DeliveryStatus | null }> {
   const chatRef = tenantRefs(tenant.id).conversations.doc(conversationId);
   const messageRef = chatRef.collection('messages').doc(messageId);
-  const { chat, message } = await db().runTransaction(async (tx) => {
+  const { chat, message, channel } = await db().runTransaction(async (tx) => {
     const [chatSnap, messageSnap] = await tx.getAll(chatRef, messageRef);
     const found = read<Conversation>(chatSnap!);
     assertCanWrite(member, found);
+    const usable = await usableChannel(tenant.id, found.channelId);
     const m = read<Message>(messageSnap!);
     if (!m || m.direction !== 'saliente') throw notFound('El mensaje');
     const now = Date.now();
@@ -371,9 +373,8 @@ export async function retryMessage(
     if (!m.template) assertWindow(found, now);
     tx.update(messageRef, { status: 'en_cola', error: null, 'statusAt.en_cola': now });
     if (found.last.messageId === m.id) tx.update(chatRef, { 'last.status': 'en_cola' });
-    return { chat: found, message: m };
+    return { chat: found, message: m, channel: usable };
   });
-  const channel = await usableChannel(tenant.id, chat.channelId);
   const outcome = await deliver(tenant, channel, chat, message);
   return { id: messageId, status: outcome.ok ? 'enviado' : 'fallido' };
 }

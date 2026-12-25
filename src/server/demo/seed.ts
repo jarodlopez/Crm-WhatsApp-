@@ -1,4 +1,5 @@
 import 'server-only';
+import type { DocumentReference, WriteBatch } from 'firebase-admin/firestore';
 import { emptyCampaignStats, resolveVariables, WINDOW_MS } from '@/shared/campaigns';
 import { INDUSTRY_TEMPLATES } from '@/shared/industries';
 import { officeWeek } from '@/shared/schedule';
@@ -34,6 +35,7 @@ import { buildConversation, emptyMessage, lastOf } from '../services/chat-doc';
 import { buildLead, derived } from '../services/lead-doc';
 import { buildTenant, DEFAULT_ASSIGNMENT, DEFAULT_PLANS } from '../services/platform';
 import { DEMO_ADS } from '../services/simulate';
+import { recountOpenChats } from '../services/tick';
 import { SYSTEM } from '../writers';
 import { adOf, CITIES, FIRST_NAMES, LAST_NAMES, SCRIPTS, type Script } from './content';
 
@@ -160,7 +162,7 @@ const BUSINESSES: Business[] = [
     people: [
       { id: admin.uid, name: admin.name, role: 'admin', teams: ['ventas', 'credito'] },
       { id: 'demo-rene', name: 'René Aguilar', role: 'asesor', teams: ['ventas'] },
-      { id: 'demo-silvia', name: 'Silvia Mora', role: 'asesor', teams: ['ventas'] },
+      { id: 'demo-silvia', name: 'Silvia Mora', role: 'asesor', teams: ['ventas'], availability: 'ausente' },
       { id: 'demo-hugo', name: 'Hugo Real', role: 'asesor', teams: ['credito'] },
     ],
     channels: [{ id: 'principal', name: 'Ventas AutoNorte', phone: '50522000200', team: 'ventas' }],
@@ -186,7 +188,7 @@ const BUSINESSES: Business[] = [
     people: [
       { id: admin.uid, name: admin.name, role: 'admin', teams: ['ventas'] },
       { id: 'demo-elena', name: 'Elena Cano', role: 'asesor', teams: ['ventas'] },
-      { id: 'demo-pablo', name: 'Pablo Jirón', role: 'asesor', teams: ['ventas'] },
+      { id: 'demo-pablo', name: 'Pablo Jirón', role: 'asesor', teams: ['ventas'], availability: 'ausente' },
     ],
     channels: [{ id: 'principal', name: 'Tienda Luna', phone: '50522000300', team: 'ventas' }],
   },
@@ -215,6 +217,8 @@ const OPEN_PLAN: OpenPlan[] = [
   { owner: 'otro', waitingMin: null },
   { owner: 'otro', waitingMin: null },
 ];
+
+const openPlanOf = (b: Business) => (b.leads > 100 ? OPEN_PLAN : OPEN_PLAN.slice(0, 7));
 
 const SOURCES: [LeadSource, number][] = [
   ['anuncio', 0.46],
@@ -335,7 +339,7 @@ function build(b: Business, now: number): Doc[] {
   // ── Historias, de la más reciente a la más antigua
   const leads: Lead[] = [];
   const conversations: Conversation[] = [];
-  const openPlan = b.leads > 100 ? OPEN_PLAN : OPEN_PLAN.slice(0, 7);
+  const openPlan = openPlanOf(b);
 
   const saveStory = (i: number) => {
     const script = rnd.pick(SCRIPTS[b.industry]) as Script;
@@ -357,7 +361,7 @@ function build(b: Business, now: number): Doc[] {
         ? host.teams[0]!
         : treats
           ? 'tratamientos'
-          : b.teams.length > 1 && i % 3 === 2
+          : b.teams.length > 1 && i % 3 === 2 && live?.owner !== 'cola'
             ? b.teams[1]!.id
             : b.teams[0]!.id;
     const team = teams.get(teamId)!;
@@ -380,6 +384,12 @@ function build(b: Business, now: number): Doc[] {
       begin = zonedToUtc(day, rnd.pick([8, 9, 10, 10, 11, 12, 14, 15, 15, 16, 17, 19]), rnd.int(0, 59), tenant.timezone);
     }
 
+    // Casi todos los chats abiertos son de gente que ya había escrito antes.
+    const returning = live !== undefined && i % 5 !== 0;
+    const firstAt = returning
+      ? zonedToUtc(addDays(dateKey(begin, tenant.timezone), -rnd.int(2, 45)), rnd.pick([9, 10, 11, 14, 15, 16]), rnd.int(0, 59), tenant.timezone)
+      : begin;
+
     const leadId = `lead-${i}`;
     const chatId = `chat-${i}`;
     const consented = i % 5 !== 4;
@@ -401,15 +411,15 @@ function build(b: Business, now: number): Doc[] {
         teamId,
         owner: live?.owner === 'cola' ? null : { id: agent.id, name: agent.name },
         consent: consented
-          ? { status: 'otorgado', at: begin + 5 * MINUTE, source: 'Aceptó por WhatsApp' }
+          ? { status: 'otorgado', at: firstAt + 5 * MINUTE, source: 'Aceptó por WhatsApp' }
           : undefined,
       },
-      begin,
+      firstAt,
     );
     const timeline: Omit<TimelineEvent, 'id'>[] = [
-      { type: 'creado', text: ad ? 'Escribió por primera vez desde un anuncio' : 'Escribió por primera vez', actorId: null, actorName: 'Sistema', at: begin },
+      { type: 'creado', text: ad ? 'Escribió por primera vez desde un anuncio' : 'Escribió por primera vez', actorId: null, actorName: 'Sistema', at: firstAt },
     ];
-    if (ad) timeline.push({ type: 'anuncio', text: `Llegó del anuncio "${ad.title}", campaña ${ad.campaign}`, actorId: null, actorName: 'Sistema', at: begin + 1 });
+    if (ad) timeline.push({ type: 'anuncio', text: `Llegó del anuncio "${ad.title}", campaña ${ad.campaign}`, actorId: null, actorName: 'Sistema', at: firstAt + 1 });
 
     let chat = buildConversation({
       id: chatId,
@@ -421,7 +431,39 @@ function build(b: Business, now: number): Doc[] {
       owner: live?.owner === 'cola' ? null : { id: agent.id, name: agent.name },
       at: begin,
     });
-    record(teamId, begin, stat.newLead(source, ad), stat.stage([lead.stageId]), stat.opened(false));
+    record(teamId, firstAt, stat.newLead(source, ad), stat.stage([lead.stageId]), stat.opened(false));
+    if (returning) {
+      const answerAt = firstAt + rnd.int(2, 11) * MINUTE;
+      const closedAt = answerAt + rnd.int(20, 90) * MINUTE;
+      const hello = {
+        ...emptyMessage('p1', firstAt),
+        direction: 'entrante' as const,
+        text: 'Hola, buenas. ¿Me dan información?',
+        ad,
+        authorName: name,
+        externalId: `wamid.DEMO.${b.id}.${i}.p1`,
+      };
+      const answer = {
+        ...emptyMessage('p2', answerAt),
+        text: `¡Hola, ${first}! Con gusto. Te comparto los detalles y quedo pendiente.`,
+        authorId: agent.id,
+        authorName: agent.name,
+        status: 'leido' as const,
+        statusAt: { enviado: answerAt + 900, entregado: answerAt + 1800, leido: answerAt + 60_000 },
+        externalId: `wamid.DEMO.${b.id}.${i}.p2`,
+        billed: true,
+      };
+      const closing = eventMessage('ev-cierre-1', `${agent.name} cerró el chat`, closedAt, { id: agent.id, name: agent.name, role: 'asesor' });
+      for (const m of [hello, answer, closing]) put(`conversations/${chatId}/messages/${m.id}`, m);
+      const asked = onCustomerMessage(startSla(firstAt, team.sla, calendar), firstAt, team.sla, calendar);
+      const replied = onAgentReply(asked, answerAt, team.sla, calendar);
+      record(teamId, firstAt, stat.incoming(hourOf(firstAt)), stat.assigned(agent.id));
+      record(teamId, answerAt, stat.outgoing(hourOf(answerAt), agent.id), replied.metric && stat.metric(replied.metric, agent.id));
+      record(teamId, closedAt, stat.closed(agent.id), stat.metric(onClose(replied.state, closedAt, team.sla, calendar).metric, agent.id));
+      record(teamId, begin, stat.opened(true));
+      timeline.push({ type: 'conversacion', text: 'Cerró el chat', actorId: agent.id, actorName: agent.name, at: closedAt });
+      chat = { ...chat, cycle: 2, createdAt: firstAt };
+    }
     if (chat.assigneeId) {
       record(teamId, begin, stat.assigned(agent.id));
       timeline.push({ type: 'asignacion', text: `Asignado a ${agent.name}. Por carga`, actorId: null, actorName: 'Sistema', at: begin + 2 });
@@ -461,7 +503,7 @@ function build(b: Business, now: number): Doc[] {
           ...emptyMessage(id, at),
           direction: 'entrante' as const,
           text,
-          ad: n === 0 ? ad : null,
+          ad: n === 0 && !returning ? ad : null,
           authorName: name,
           externalId: `wamid.DEMO.${b.id}.${i}.${n}`,
         };
@@ -533,7 +575,7 @@ function build(b: Business, now: number): Doc[] {
       };
       timeline.push({ type: 'etapa', text: `Pasó de ${from.name} a ${stage.name}${reason ? `: ${reason}` : ''}`, actorId: agent.id, actorName: agent.name, at: when });
     }
-    if (consented) timeline.push({ type: 'consentimiento', text: 'Aceptó recibir mensajes por WhatsApp', actorId: agent.id, actorName: agent.name, at: begin + 5 * MINUTE });
+    if (consented) timeline.push({ type: 'consentimiento', text: 'Aceptó recibir mensajes por WhatsApp', actorId: agent.id, actorName: agent.name, at: firstAt + 5 * MINUTE });
 
     if (!live) {
       const closedAt = Math.min(now - HOUR, at + rnd.int(3, 90) * MINUTE);
@@ -545,6 +587,9 @@ function build(b: Business, now: number): Doc[] {
       timeline.push({ type: 'conversacion', text: 'Cerró el chat', actorId: agent.id, actorName: agent.name, at: closedAt });
     } else {
       chat = { ...chat, unread, priority: script.tag === 'urgente' ? 'urgente' : 'normal', tagIds: script.tag ? [script.tag] : [] };
+      // La cola espera a alguien que no está disponible: si no, se repartiría sola al minuto.
+      const away = crew.find((a) => a.availability && a.availability !== 'disponible');
+      if (live.owner === 'cola' && away) chat = { ...chat, memberIds: [away.id] };
       if (chat.assigneeId) open.set(chat.assigneeId, (open.get(chat.assigneeId) ?? 0) + 1);
     }
     chat = {
@@ -552,7 +597,7 @@ function build(b: Business, now: number): Doc[] {
       lastInboundAt: lastInbound,
       windowExpiresAt: lastInbound + WINDOW_MS,
       ad,
-      freeEntryUntil: ad ? begin + 72 * HOUR : null,
+      freeEntryUntil: ad ? firstAt + 72 * HOUR : null,
     };
     lead = { ...lead, lastActivityAt: Math.max(at, when), updatedAt: Math.max(at, when) };
     leads.push(lead);
@@ -649,17 +694,18 @@ function build(b: Business, now: number): Doc[] {
   const text = `${marketing.header}\n\n${marketing.body}\n\n${marketing.footer}`;
   reachedLeads.forEach((lead, n) => {
     const failed = n % 23 === 22;
-    const read = !failed && n % 4 !== 3;
-    const replied = read && n % 5 === 1;
-    const converted = replied && n % 2 === 1 && lead.stageKind === 'ganada';
     const at = sentAt + n * 1500;
+    // Compró después de recibirla: el mismo criterio que usa el CRM.
+    const converted = !failed && lead.stageKind === 'ganada' && lead.stageChangedAt > at;
+    const read = converted || (!failed && n % 4 !== 3);
+    const replied = converted || (read && n % 5 === 1);
     const recipient: Omit<CampaignRecipient, 'id'> = {
       leadId: lead.id, name: lead.name, phone: lead.phone, userId: null,
       status: failed ? 'fallido' : read ? 'leido' : 'entregado', attempts: 1, nextAttemptAt: at, claimedAt: at,
       conversationId: null, messageId: null,
       error: failed ? { code: 131026, message: 'El número no tiene WhatsApp o no puede recibir este mensaje', retryable: false } : null,
       sentAt: at, deliveredAt: failed ? null : at + 4000, readAt: read ? at + 9 * MINUTE : null,
-      repliedAt: replied ? at + 25 * MINUTE : null, convertedAt: converted ? at + 2 * DAY : null, optedOut: n % 31 === 30,
+      repliedAt: replied ? at + 25 * MINUTE : null, convertedAt: converted ? lead.stageChangedAt : null, optedOut: n % 31 === 30,
       cost: failed ? 0 : tenant.rates.marketing, revenue: converted ? (lead.value ?? 0) : 0,
     };
     put(`campaigns/terminada/recipients/${lead.id}`, recipient);
@@ -783,10 +829,6 @@ function profiles(now: number): Doc[] {
   return [...people.values()].map((data) => ({ path: `users/${data.uid}`, data }));
 }
 
-const STATE = 'locks/demo';
-/** Cada día se renueva: si no, los chats se verían viejos y todos vencidos. */
-const FRESH_MS = 20 * HOUR;
-
 export function buildDemo(now = Date.now()): Doc[] {
   return [
     ...DEFAULT_PLANS.map((p) => ({ path: `plans/${p.id}`, data: p })),
@@ -795,65 +837,140 @@ export function buildDemo(now = Date.now()): Doc[] {
   ];
 }
 
-/** Borra y vuelve a crear solo los negocios de demostración. */
-export async function seedDemo(): Promise<{ documents: number }> {
-  const store = db();
-  for (const b of BUSINESSES) {
-    const ref = tenantRefs(b.id).root;
-    const current = await ref.get();
-    if (current.exists && current.data()?.demo !== true) throw new Error(`${b.id} no es de demostración`);
-    await store.recursiveDelete(ref);
-    forget(b.id);
-  }
-  const docs = buildDemo();
-  const plans = new Set((await store.collection('plans').get()).docs.map((d) => d.ref.path));
-  const writer = store.bulkWriter();
-  let failure: Error | null = null;
-  writer.onWriteError((e) => {
-    if (e.failedAttempts < 4) return true;
-    failure = e;
-    return false;
+// ───────────────────────── Carga
+
+/** Colecciones con hijos: al borrar un documento, Firestore conserva lo que cuelga de él. */
+const CHILDREN: Record<string, string[]> = {
+  leads: ['timeline'],
+  conversations: ['messages', 'assignments', 'presence'],
+  campaigns: ['recipients'],
+  media: ['chunks'],
+};
+
+async function inLanes<T>(items: readonly T[], lanes: number, work: (item: T) => Promise<void>) {
+  const queue = [...items];
+  await Promise.all(
+    Array.from({ length: Math.min(lanes, queue.length) }, async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) await work(item);
+    }),
+  );
+}
+
+async function commit<T>(items: readonly T[], add: (batch: WriteBatch, item: T) => void) {
+  const groups: T[][] = [];
+  for (let i = 0; i < items.length; i += 200) groups.push(items.slice(i, i + 200));
+  await inLanes(groups, 6, async (group) => {
+    const batch = db().batch();
+    for (const item of group) add(batch, item);
+    await batch.commit();
   });
-  for (const { path, data } of docs) {
-    // Los planes pudieron ajustarse a mano: no se pisan.
-    if (path.startsWith('plans/') && plans.has(path)) continue;
-    void writer.set(store.doc(path), data).catch(() => undefined);
+}
+
+async function childrenOf(parents: DocumentReference[], names: string[]): Promise<DocumentReference[]> {
+  const found: DocumentReference[] = [];
+  const collections = parents.flatMap((p) => names.map((n) => p.collection(n)));
+  await inLanes(collections, 40, async (c) => {
+    found.push(...(await c.listDocuments()));
+  });
+  return found;
+}
+
+async function everythingIn(root: DocumentReference): Promise<DocumentReference[]> {
+  const found: DocumentReference[] = [];
+  await inLanes(await root.listCollections(), 8, async (c) => {
+    const parents = await c.listDocuments();
+    found.push(...parents, ...(await childrenOf(parents, CHILDREN[c.id] ?? [])));
+  });
+  return found;
+}
+
+/** Primero escribe y después borra lo que sobra: quien esté mirando nunca ve la bandeja vacía. */
+async function replace(docs: Doc[], existing: DocumentReference[]): Promise<void> {
+  const keep = new Set(docs.map((d) => d.path));
+  await commit(docs, (batch, d) => batch.set(db().doc(d.path), d.data));
+  await commit(
+    existing.filter((ref) => !keep.has(ref.path)),
+    (batch, ref) => batch.delete(ref),
+  );
+}
+
+async function assertDemoOnly(): Promise<void> {
+  for (const b of BUSINESSES) {
+    const current = await tenantRefs(b.id).root.get();
+    if (current.exists && current.data()?.demo !== true) throw new Error(`${b.id} no es de demostración`);
   }
-  await writer.close();
-  if (failure) throw failure;
-  await store.doc(STATE).set({ seededAt: Date.now(), until: 0 });
+}
+
+/** Vuelve a crear los negocios de demostración, y solo esos. */
+export async function seedDemo(): Promise<{ documents: number }> {
+  await assertDemoOnly();
+  const store = db();
+  // Los planes pudieron ajustarse a mano: no se pisan.
+  const plans = new Set((await store.collection('plans').get()).docs.map((d) => d.ref.path));
+  const docs = buildDemo().filter((d) => !plans.has(d.path));
+  const existing = await Promise.all(BUSINESSES.map((b) => everythingIn(tenantRefs(b.id).root)));
+  await replace(docs, existing.flat());
   for (const b of BUSINESSES) forget(b.id);
+  const now = Date.now();
+  await store.doc(STATE).set({ seededAt: now, liveAt: now, until: 0 } satisfies DemoState);
   return { documents: docs.length };
 }
 
+/** Rehace solo los chats abiertos con la hora actual. Son unos 350 documentos. */
+async function refreshOpenChats(): Promise<void> {
+  await assertDemoOnly();
+  const live = new Map(BUSINESSES.map((b) => [b.id, openPlanOf(b).length]));
+  const docs = buildDemo().filter(({ path }) => {
+    const m = /^tenants\/([\w-]+)\/(?:conversations\/chat|leads\/lead)-(\d+)(?:\/|$)/.exec(path);
+    return m !== null && Number(m[2]) < (live.get(m[1]!) ?? 0);
+  });
+  const chats = docs.filter((d) => /\/conversations\/[^/]+$/.test(d.path)).map((d) => db().doc(d.path));
+  await replace(docs, await childrenOf(chats, CHILDREN.conversations!));
+  for (const b of BUSINESSES) {
+    forget(b.id);
+    await recountOpenChats(b.id);
+  }
+  await db().doc(STATE).set({ liveAt: Date.now(), until: 0 }, { merge: true });
+}
+
+const STATE = 'locks/demo';
+/** Cada día se renueva entera, para que los reportes lleguen hasta hoy. */
+const FRESH_MS = 20 * HOUR;
+/** Cada pocas horas, los chats abiertos: si no, se verían todos vencidos. */
+const LIVE_MS = 3 * HOUR;
+
+interface DemoState {
+  seededAt: number;
+  liveAt: number;
+  until: number;
+}
+
 /** Prepara la demo si falta o quedó vieja. Un candado evita cargarla dos veces. */
-export async function ensureDemo(force = false): Promise<boolean> {
-  if (!env.demo) return false;
-  const store = db();
-  const mine = await store.runTransaction(async (tx) => {
-    const state = (await tx.get(store.doc(STATE))).data() as
-      | { seededAt: number; until: number }
-      | undefined;
+export async function ensureDemo(force = false): Promise<void> {
+  if (!env.demo) return;
+  const ref = db().doc(STATE);
+  const job = await db().runTransaction(async (tx) => {
+    const state = (await tx.get(ref)).data() as DemoState | undefined;
     const now = Date.now();
     if ((state?.until ?? 0) > now) return 'ocupado';
-    if (!force && state && now - state.seededAt < FRESH_MS) return 'lista';
-    tx.set(store.doc(STATE), { seededAt: state?.seededAt ?? 0, until: now + 120_000 });
-    return 'cargar';
+    const all = force || !state || now - state.seededAt >= FRESH_MS;
+    if (!all && now - (state.liveAt ?? 0) < LIVE_MS) return 'lista';
+    tx.set(ref, { seededAt: state?.seededAt ?? 0, liveAt: state?.liveAt ?? 0, until: now + 120_000 });
+    return all ? 'todo' : 'chats';
   });
-  if (mine === 'cargar') {
+  if (job === 'todo' || job === 'chats') {
     try {
-      await seedDemo();
+      await (job === 'todo' ? seedDemo() : refreshOpenChats());
     } catch (error) {
-      await store.doc(STATE).set({ seededAt: 0, until: 0 });
+      await ref.set({ seededAt: 0, liveAt: 0, until: 0 } satisfies DemoState);
       throw error;
     }
-    return true;
+    return;
   }
   // Otra persona la está cargando: se espera a que termine.
-  for (let i = 0; mine === 'ocupado' && i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 1500));
-    const state = (await store.doc(STATE).get()).data() as { until: number } | undefined;
+  for (let i = 0; job === 'ocupado' && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const state = (await ref.get()).data() as DemoState | undefined;
     if ((state?.until ?? 0) <= Date.now()) break;
   }
-  return false;
 }

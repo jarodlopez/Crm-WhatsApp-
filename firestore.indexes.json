@@ -63,7 +63,6 @@
     {"collectionGroup":"stats","fieldPath":"next","indexes":[]},
     {"collectionGroup":"stats","fieldPath":"res","indexes":[]},
     {"collectionGroup":"stats","fieldPath":"agents","indexes":[]},
-    {"collectionGroup":"stats","fieldPath":"camp","indexes":[]},
     {"collectionGroup":"messages","fieldPath":"text","indexes":[]},
     {"collectionGroup":"messages","fieldPath":"media","indexes":[]},
     {"collectionGroup":"messages","fieldPath":"ad","indexes":[]},

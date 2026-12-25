@@ -342,6 +342,9 @@ export const recipientsStuck = (campaignId: string, before: number): QuerySpec =
 export const activeCampaigns = (): QuerySpec =>
   spec('campaigns', [['status', 'in', ['programada', 'enviando']]], [], 50);
 
+export const campaignsBetween = (from: number, to: number): QuerySpec =>
+  spec('campaigns', [['startedAt', '>=', from], ['startedAt', '<', to]], [], 500);
+
 export const statsBetween = (from: string, to: string): QuerySpec =>
   spec('stats', [['date', '>=', from], ['date', '<=', to]], [], 20_000);
 

@@ -110,7 +110,7 @@ export function LinkDialog({ result, onClose }: { result: { name: string; link: 
     <Dialog
       open
       onClose={onClose}
-      title={result.link ? `Acceso para ${result.name}` : `${result.name} ya tiene acceso`}
+      title={result.link ? `Acceso para ${result.name}` : result.existing ? `${result.name} ya tiene acceso` : `Se agregó a ${result.name}`}
       footer={
         <Button variant="primary" onClick={onClose}>
           Listo

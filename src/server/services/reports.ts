@@ -2,12 +2,12 @@ import 'server-only';
 import { toCsv, type Cell } from '@/shared/csv';
 import { SOURCE_LABEL } from '@/shared/labels';
 import { teamsInReports } from '@/shared/permissions';
-import { statsBetween } from '@/shared/queries';
+import { campaignsBetween, statsBetween } from '@/shared/queries';
 import { buildReport, type PartialStatDoc, type Report, type TimingSummary } from '@/shared/stats';
-import { addDays, daysBetween } from '@/shared/time';
-import type { LeadSource, Member, Tenant } from '@/shared/types';
+import { addDays, dateKey, daysBetween, zonedToUtc } from '@/shared/time';
+import type { Campaign, LeadSource, Member, Tenant } from '@/shared/types';
 import { forbidden, invalid } from '../errors';
-import { buildQuery } from '../query';
+import { buildQuery, runQuery } from '../query';
 import { getTeams, tenantRefs } from '../refs';
 
 /** Reportes a partir de los agregados diarios: nunca recorre chats ni leads. */
@@ -29,16 +29,25 @@ async function load(tenant: Tenant, member: Member, input: ReportInput) {
   }
   const previousTo = addDays(input.from, -1);
   const previousFrom = addDays(input.from, -days);
-  const snap = await buildQuery(tenant.id, statsBetween(previousFrom, input.to)).get();
-  const docs = snap.docs
-    .map((d) => d.data() as PartialStatDoc)
-    .filter((d) =>
-      input.teamId ? d.teamId === input.teamId : !allowed || allowed.includes(d.teamId),
+  const midnight = (day: string) => zonedToUtc(day, 0, 0, tenant.timezone);
+  const [snap, campaigns] = await Promise.all([
+    buildQuery(tenant.id, statsBetween(previousFrom, input.to)).get(),
+    runQuery<Campaign>(tenant.id, campaignsBetween(midnight(previousFrom), midnight(addDays(input.to, 1)))),
+  ]);
+  const visible = (d: { teamId: string }) =>
+    input.teamId ? d.teamId === input.teamId : !allowed || allowed.includes(d.teamId);
+  const docs = snap.docs.map((d) => d.data() as PartialStatDoc).filter(visible);
+  const build = (from: string, to: string) =>
+    buildReport(
+      docs,
+      from,
+      to,
+      campaigns.filter((c) => {
+        const day = dateKey(c.startedAt!, tenant.timezone);
+        return visible(c) && day >= from && day <= to;
+      }),
     );
-  return {
-    current: buildReport(docs, input.from, input.to),
-    previous: buildReport(docs, previousFrom, previousTo),
-  };
+  return { current: build(input.from, input.to), previous: build(previousFrom, previousTo) };
 }
 
 export async function getReport(
@@ -112,6 +121,13 @@ export async function exportReport(
   ];
   section('Por asesor', ['Asesor', ...people], r.agents.map((a) => [names.get(a.id) ?? 'Cuenta eliminada', ...line(a)]));
   section('Por equipo', ['Equipo', ...people], r.teams.map((a) => [teams.get(a.id)?.name ?? 'Equipo eliminado', ...line(a)]));
+  section(
+    'Campañas',
+    ['Campaña', 'Enviados', 'Entregados', 'Leídos', 'Respondieron', 'Compraron', 'Bajas', `Ventas (${tenant.currency})`, 'Costo estimado (USD)'],
+    r.campaigns.rows.map((c) => [
+      c.name, c.enviados, c.entregados, c.leidos, c.respondidos, c.convertidos, c.bajas, c.ingresos, c.costo,
+    ]),
+  );
   section('Mensajes por hora', ['Hora', 'Recibidos', 'Enviados'], r.hours.map((h) => [`${h.hour}:00`, h.incoming, h.outgoing]));
 
   const csv = toCsv([`${tenant.name}: del ${input.from} al ${input.to}`], rows);
