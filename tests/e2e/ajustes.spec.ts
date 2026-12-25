@@ -216,3 +216,61 @@ test('agrega y borra un número; el que ya tiene chats no se puede borrar', asyn
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
   await expect(page.getByRole('button', { name: 'Acciones para Sucursal Masaya' })).toBeVisible();
 });
+
+test('cambia los datos del negocio y se ven en el resto de la aplicación', async ({ page }) => {
+  await page.goto('/ajustes?seccion=negocio');
+  const nombre = page.getByLabel('Nombre comercial');
+  await expect(nombre).toHaveValue(/\S/);
+  const original = await nombre.inputValue();
+  const nuevo = `${original} ${sello()}`;
+  await nombre.fill(nuevo);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados')).toBeVisible();
+  await expect(page.getByRole('link', { name: `Kodialabs CRM, ${nuevo}` })).toBeVisible();
+
+  await nombre.fill(original);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByRole('link', { name: `Kodialabs CRM, ${original}`, exact: true })).toBeVisible();
+});
+
+test('agrega una etapa, aparece en el pipeline y la quita', async ({ page }) => {
+  const etapa = `Etapa ${sello()}`;
+  await page.goto('/ajustes?seccion=pipeline');
+  await page.getByRole('button', { name: 'Agregar etapa' }).click();
+  await page.getByLabel('Nombre de la etapa').last().fill(etapa);
+  await page.getByRole('button', { name: `Subir ${etapa}` }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados')).toBeVisible();
+
+  await page.goto('/pipeline');
+  await expect(page.getByRole('region', { name: etapa, exact: true })).toBeAttached();
+
+  await page.goto('/ajustes?seccion=pipeline');
+  await page.getByRole('button', { name: `Quitar ${etapa}` }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados')).toBeVisible();
+});
+
+test('una palabra de baja nueva saca al cliente de las campañas', async ({ page }) => {
+  const palabra = `nomas${sello()}`;
+  const quien = cliente('Baja Prueba');
+  await page.goto('/ajustes?seccion=mensajes');
+  const palabras = page.getByLabel('Palabras').first();
+  await palabras.fill(palabra);
+  await palabras.press('Enter');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados')).toBeVisible();
+
+  await escribirComoCliente(page, quien, 'Hola, una consulta');
+  await escribirComoCliente(page, quien, palabra.toUpperCase());
+  await page.goto('/leads');
+  await page.getByRole('searchbox', { name: /^Buscar nombre/ }).fill(quien.nombre);
+  await page.getByRole('table').getByRole('button', { name: quien.nombre }).click();
+  const panel = page.getByRole('dialog', { name: 'Ficha del lead' });
+  await expect(panel.getByText('Pidió no recibir mensajes').first()).toBeVisible();
+
+  await page.goto('/ajustes?seccion=mensajes');
+  await page.getByRole('button', { name: `Quitar ${palabra}` }).click();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Cambios guardados')).toBeVisible();
+});
