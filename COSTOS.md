@@ -94,7 +94,7 @@ Repositorio y revisiones automáticas (Actions) gratis mientras sea público. Si
 | Crecimiento | $99 | 12 | 3 | 20,000 | 10,000 |
 | Empresa | $249 | 60 | 10 | 200,000 | 100,000 |
 
-**Límites por persona**, para frenar abusos y errores: 120 lecturas, 90 cambios, 60 mensajes enviados y 10 operaciones pesadas (importar, exportar, lanzar campañas) por minuto.
+**Límites por minuto**, para frenar abusos y errores. Cada persona puede hacer, en cada función, hasta 120 consultas, 90 cambios, 60 envíos de mensajes o 10 operaciones pesadas (importar, exportar, lanzar campañas). En la demo se comparten entre quienes entran con el mismo rol.
 
 ## Fuentes
 

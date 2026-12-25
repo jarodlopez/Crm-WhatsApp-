@@ -3,7 +3,7 @@ import type { DocumentReference, WriteBatch } from 'firebase-admin/firestore';
 import { emptyCampaignStats, resolveVariables, WINDOW_MS } from '@/shared/campaigns';
 import { INDUSTRY_TEMPLATES } from '@/shared/industries';
 import { officeWeek } from '@/shared/schedule';
-import { emptyFilters } from '@/shared/segments';
+import { buildAudience, emptyFilters } from '@/shared/segments';
 import { DEFAULT_SLA, onAgentReply, onClose, onCustomerMessage, startSla } from '@/shared/sla';
 import { combine, newlyReached, stat, type StatDelta } from '@/shared/stats';
 import { fillIndexes, normalize } from '@/shared/text';
@@ -350,8 +350,11 @@ function build(b: Business, now: number): Doc[] {
   };
   const hourOf = (at: number) => zoned(at, tenant.timezone).hour;
 
+  /** Una hora del negocio, contando los días desde hoy */
+  const onDay = (days: number, hour: number, minute = 0) =>
+    zonedToUtc(addDays(dateKey(now, tenant.timezone), days), hour, minute, tenant.timezone);
   /** Envío de la campaña que ya terminó */
-  const sentAt = now - 9 * DAY;
+  const sentAt = onDay(-9, 10, 5);
   let prospects = 0;
 
   // ── Historias, de la más reciente a la más antigua
@@ -699,7 +702,8 @@ function build(b: Business, now: number): Doc[] {
     ['managua', 'Clientes de Managua', { cities: ['Managua'] }],
   ];
   for (const [id, name, filters] of segments) {
-    put(`segments/${id}`, { name, filters: { ...emptyFilters(), ...filters }, lastCount: null, createdAt: start, updatedAt: start });
+    const all = { ...emptyFilters(), ...filters };
+    put(`segments/${id}`, { name, filters: all, lastCount: buildAudience(leads, all, now).eligible.length, createdAt: start, updatedAt: start });
   }
 
   // ── Campañas
@@ -756,7 +760,7 @@ function build(b: Business, now: number): Doc[] {
     stats: totals, createdAt: sentAt - DAY, updatedAt: sentAt + 6 * MINUTE,
   } satisfies Omit<Campaign, 'id'>);
   put('campaigns/programada', {
-    ...base, name: 'Recordatorio de fin de mes', status: 'programada', scheduledAt: now + 2 * DAY, startedAt: null, finishedAt: null,
+    ...base, name: 'Recordatorio de fin de mes', status: 'programada', scheduledAt: onDay(2, 10), startedAt: null, finishedAt: null,
     stats: { ...emptyCampaignStats(), audiencia: reachedLeads.length }, createdAt: now - DAY, updatedAt: now - DAY,
   } satisfies Omit<Campaign, 'id'>);
   put('campaigns/borrador', {
@@ -803,7 +807,7 @@ function build(b: Business, now: number): Doc[] {
     ['crear', 'plantilla', 'encuesta_servicio', 1],
   ];
   log.forEach(([action, entity, summary, days], n) =>
-    put(`audit/a${n}`, { at: now - days * DAY, actorId: admin.uid, actorName: admin.name, actorRole: 'admin', action, entity, entityId: '', summary }),
+    put(`audit/a${n}`, { at: action === 'lanzar' ? sentAt : onDay(-days, 9 + (n % 4) * 2, (n * 13) % 60), actorId: admin.uid, actorName: admin.name, actorRole: 'admin', action, entity, entityId: '', summary }),
   );
 
   // ── Consumo del mes y agregados

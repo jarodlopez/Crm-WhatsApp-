@@ -23,7 +23,7 @@ export function useFilterSummary() {
     const parts = [
       f.stageIds.length > 0 && `en ${names(f.stageIds, (id) => tenant.stages.find((s) => s.id === id)?.name)}`,
       f.tagIds.length > 0 && `con etiqueta ${names(f.tagIds, (id) => tenant.tags.find((t) => t.id === id)?.name)}`,
-      f.sources.length > 0 && `que llegaron por ${f.sources.map((s) => SOURCE_LABEL[s].toLowerCase()).join(', ')}`,
+      f.sources.length > 0 && `con origen ${f.sources.map((s) => SOURCE_LABEL[s]).join(', ')}`,
       f.teamIds.length > 0 && `de ${names(f.teamIds, (id) => teamOf(id)?.name)}`,
       f.ownerIds.length > 0 && `a cargo de ${names(f.ownerIds, (id) => memberOf(id)?.name)}`,
       f.cities.length > 0 && `de ${f.cities.join(', ')}`,
@@ -108,7 +108,8 @@ export function SegmentsTab() {
                 <p className="text-sm font-medium">{s.name}</p>
                 <p className="mt-0.5 text-[0.8125rem] text-ink-2">{summary(s.filters)}</p>
                 <p className="mt-0.5 text-xs text-ink-3">
-                  {s.lastCount === 1 ? '1 persona' : `${format.number(s.lastCount ?? 0)} personas`} al guardarlo. Se recalcula en cada campaña.
+                  {s.lastCount !== null && `${s.lastCount === 1 ? '1 persona' : `${format.number(s.lastCount)} personas`} al guardarlo. `}
+                  Se recalcula en cada campaña.
                 </p>
               </div>
               {manage && (

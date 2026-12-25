@@ -202,7 +202,7 @@ function Usage() {
 }
 
 export function ChannelsSettings() {
-  const { tenant, channels, teamOf, api } = useWorkspace();
+  const { tenant, channels, teamOf, format, api } = useWorkspace();
   const now = useNow(60_000);
   const [editing, setEditing] = useState<Channel | 'nuevo' | null>(null);
   const [registering, setRegistering] = useState<Channel | null>(null);
@@ -258,7 +258,7 @@ export function ChannelsSettings() {
                       {c.verifiedName && `, ${c.verifiedName}`}
                     </p>
                     <p className="mt-0.5 text-xs text-ink-3">
-                      Atiende {teamOf(c.teamId)?.name ?? 'un equipo eliminado'}. Hasta {c.dailyLimit} personas nuevas por día.
+                      Atiende {teamOf(c.teamId)?.name ?? 'un equipo eliminado'}. Hasta {format.number(c.dailyLimit)} personas nuevas por día.
                       {QUALITY[c.quality] && ` Calidad ${QUALITY[c.quality]}.`}
                       {c.lastInboundAt && ` Último mensaje ${ago(c.lastInboundAt, now)}.`}
                     </p>

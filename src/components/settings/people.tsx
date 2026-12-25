@@ -160,8 +160,8 @@ export function PeopleSettings() {
               <p className="truncate text-xs text-ink-3">{m.email}</p>
               <p className="mt-0.5 truncate text-xs text-ink-2">
                 {ROLE_LABEL[m.role]}
-                {m.teamIds.length > 0 && `, ${m.teamIds.map((id) => teamOf(id)?.name ?? 'equipo eliminado').join(' y ')}`}
-                {m.skills.length > 0 && `. ${m.skills.join(', ')}`}
+                {m.teamIds.length > 0 && `. ${m.teamIds.map((id) => teamOf(id)?.name ?? 'equipo eliminado').join(', ')}`}
+                {m.skills.length > 0 && `. Habilidades: ${m.skills.join(', ')}`}
               </p>
             </div>
             <Menu
