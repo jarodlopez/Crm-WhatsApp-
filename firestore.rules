@@ -11,8 +11,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // La cuenta demo de superadmin no pasa por aquí: la API le muestra solo la demo.
     function superadmin() {
-      return signedIn() && request.auth.token.get('superadmin', false) == true;
+      return signedIn()
+        && request.auth.token.get('superadmin', false) == true
+        && request.auth.token.get('demo', false) == false;
     }
 
     match /users/{uid} {

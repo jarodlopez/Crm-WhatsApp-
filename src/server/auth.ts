@@ -10,6 +10,8 @@ export interface SessionUser {
   uid: string;
   email: string;
   superadmin: boolean;
+  /** Cuenta de demostración: nunca alcanza negocios reales */
+  demo: boolean;
 }
 
 /** Verifica el ID token de Firebase que manda el navegador. */
@@ -29,14 +31,20 @@ export async function authenticate(request: Request): Promise<SessionUser> {
     uid: claims.uid,
     email: claims.email ?? '',
     superadmin: claims.superadmin === true,
+    demo: claims.demo === true,
   };
 }
 
-export async function requireSuperadmin(request: Request): Promise<ActorInfo> {
+export async function requireSuperadmin(request: Request): Promise<ActorInfo & { demo: boolean }> {
   const user = await authenticate(request);
   if (!user.superadmin) throw forbidden();
   const profile = await getProfile(user.uid);
-  return { id: user.uid, name: profile?.name ?? user.email, role: 'superadmin' };
+  return {
+    id: user.uid,
+    name: profile?.name ?? user.email,
+    role: 'superadmin',
+    demo: user.demo,
+  };
 }
 
 /**

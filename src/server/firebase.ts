@@ -31,8 +31,8 @@ function services(): Services {
         ? { projectId: env.projectId }
         : { credential: cert(account), projectId: account.projectId },
     );
-  // REST arranca más rápido que gRPC en funciones sin servidor.
-  const db = initializeFirestore(app, { preferRest: true });
+  // REST arranca más rápido que gRPC en funciones sin servidor. El emulador solo habla gRPC.
+  const db = initializeFirestore(app, { preferRest: !env.useEmulators });
   db.settings({ ignoreUndefinedProperties: true });
   store.__kodialabs = { app, db, auth: getAuth(app) };
   return store.__kodialabs;
