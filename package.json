@@ -9,8 +9,17 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:demo": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs next dev\"",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:rules": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs vitest run --project rules\"",
+    "test:integration": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs vitest run --project integration\"",
+    "test:e2e": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs playwright test\"",
+    "seed": "tsx --tsconfig tsconfig.scripts.json scripts/seed.ts",
+    "deploy:rules": "npx --yes firebase-tools@16.0.1 deploy --only firestore"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
