@@ -29,7 +29,7 @@ export function Dialog({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-50 animate-veil bg-veil" />
         <RadixDialog.Content
-          aria-describedby={description ? undefined : undefined}
+          {...(description ? {} : { 'aria-describedby': undefined })}
           className={clsx(
             'fixed z-50 flex flex-col bg-panel shadow-pop',
             'inset-x-0 bottom-0 max-h-[92dvh] animate-rise rounded-t-2xl border-t border-line-strong',
@@ -42,12 +42,10 @@ export function Dialog({
               <RadixDialog.Title className="text-lg font-semibold tracking-tight">
                 {title}
               </RadixDialog.Title>
-              {description ? (
+              {description && (
                 <RadixDialog.Description className="mt-1 text-sm text-ink-2">
                   {description}
                 </RadixDialog.Description>
-              ) : (
-                <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
               )}
             </div>
             <RadixDialog.Close asChild>
@@ -87,6 +85,7 @@ export function Sheet({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-50 animate-veil bg-veil" />
         <RadixDialog.Content
+          aria-describedby={undefined}
           className={clsx(
             'fixed inset-y-0 right-0 z-50 flex w-full animate-slide flex-col border-l border-line-strong bg-panel shadow-pop',
             wide ? 'sm:max-w-2xl' : 'sm:max-w-md',
@@ -96,7 +95,6 @@ export function Sheet({
             <RadixDialog.Title className="min-w-0 flex-1 truncate text-base font-semibold">
               {title}
             </RadixDialog.Title>
-            <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
             <RadixDialog.Close asChild>
               <IconButton label="Cerrar" icon={X} />
             </RadixDialog.Close>

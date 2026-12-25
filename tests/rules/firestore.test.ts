@@ -338,6 +338,14 @@ describe('aislamiento entre negocios', () => {
     await assertFails(getDocs(collection(dbOf('admin'), 'plans')));
   });
 
+  it('el superadmin de la demo no ve negocios ni planes por esta vía', async () => {
+    const db = dbOf('jefe-demo', { superadmin: true, demo: true });
+    await assertFails(getDocs(collection(db, 'tenants')));
+    await assertFails(getDoc(doc(db, 'tenants/uno')));
+    await assertFails(getDocs(collection(db, 'plans')));
+    for (const path of paths.slice(1)) await assertFails(getDoc(doc(db, path)));
+  });
+
   it('cada quien lee solo su perfil', async () => {
     await assertSucceeds(getDoc(doc(dbOf('ana'), 'users/ana')));
     await assertFails(getDoc(doc(dbOf('ana'), 'users/luis')));

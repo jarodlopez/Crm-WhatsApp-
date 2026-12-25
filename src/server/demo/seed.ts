@@ -195,8 +195,13 @@ const BUSINESSES: Business[] = [
   },
 ];
 
-/** Cómo queda cada chat abierto: minutos desde el último mensaje y quién lo atiende. */
-type OpenPlan = { owner: 'demo' | 'otro' | 'cola'; waitingMin: number | null };
+/** Cómo queda cada chat abierto: quién lo atiende y hace cuántos minutos espera respuesta. */
+type OpenPlan = {
+  owner: 'demo' | 'otro' | 'cola';
+  waitingMin: number | null;
+  /** El cliente escribió hace más de 24 h: solo se le puede mandar una plantilla */
+  windowClosed?: boolean;
+};
 
 const OPEN_PLAN: OpenPlan[] = [
   { owner: 'cola', waitingMin: 2 },
@@ -212,7 +217,7 @@ const OPEN_PLAN: OpenPlan[] = [
   { owner: 'otro', waitingMin: null },
   { owner: 'cola', waitingMin: 31 },
   { owner: 'otro', waitingMin: 12 },
-  { owner: 'demo', waitingMin: null },
+  { owner: 'demo', waitingMin: null, windowClosed: true },
   { owner: 'otro', waitingMin: null },
   { owner: 'demo', waitingMin: null },
   { owner: 'otro', waitingMin: null },
@@ -385,10 +390,30 @@ function build(b: Business, now: number): Doc[] {
           ? (crew.find((a) => a.id !== host.id) ?? crew[0]!)
           : rnd.pick(crew);
 
+    // Un chat en espera termina en un mensaje del cliente; uno al día, en el del asesor.
+    let lines = script.lines;
+    if (live) {
+      const wantCustomer = live.waitingMin !== null;
+      const keep = live.owner === 'cola' ? 1 : rnd.int(2, Math.max(2, lines.length - 2));
+      let end = Math.min(lines.length, keep);
+      while (end < lines.length && (lines[end - 1]![0] === 'c') !== wantCustomer) end++;
+      if ((lines[end - 1]![0] === 'c') !== wantCustomer) end--;
+      lines = lines.slice(0, end);
+    }
+    // Casi siempre se responde rápido; de vez en cuando, tarde.
+    const gaps = lines.map(([who], n) => {
+      if (n === 0) return 0;
+      const r = rnd.next();
+      const slow = live ? rnd.int(8, 14) : r < 0.95 ? rnd.int(14, 34) : rnd.int(40, 120);
+      const minutes = who === 'c' ? rnd.int(1, 14) : r < 0.82 ? rnd.int(1, 12) : slow;
+      return minutes * MINUTE + rnd.int(0, 50) * 1000;
+    });
+
     // Hora de inicio: las historias cerradas caen en horario y más entre semana.
     let begin: number;
     if (live) {
-      begin = now - rnd.int(2, 7) * HOUR - i * 9 * MINUTE;
+      const quietFor = live.windowClosed ? 26 * HOUR : (live.waitingMin ?? rnd.int(4, 70)) * MINUTE;
+      begin = now - quietFor - gaps.reduce((sum, g) => sum + g, 0);
     } else {
       const daysAgo = 1 + Math.floor(((i - openPlan.length) / (b.leads - openPlan.length)) * 60);
       let day = addDays(dateKey(now, tenant.timezone), -daysAgo);
@@ -488,28 +513,11 @@ function build(b: Business, now: number): Doc[] {
       put(`conversations/${chatId}/messages/${ev.id}`, ev);
     }
 
-    // Un chat en espera termina en un mensaje del cliente; uno al día, en el del asesor.
-    let lines = script.lines;
-    if (live) {
-      const wantCustomer = live.waitingMin !== null;
-      const keep = live.owner === 'cola' ? 1 : rnd.int(2, Math.max(2, lines.length - 2));
-      let end = Math.min(lines.length, keep);
-      while (end < lines.length && (lines[end - 1]![0] === 'c') !== wantCustomer) end++;
-      if ((lines[end - 1]![0] === 'c') !== wantCustomer) end--;
-      lines = lines.slice(0, end);
-    }
     let at = begin;
     let lastInbound = begin;
     let unread = 0;
     lines.forEach(([who, text], n) => {
-      const isLast = n === lines.length - 1;
-      if (n > 0) {
-        const r = rnd.next();
-        const gap = who === 'a' ? (r < 0.82 ? rnd.int(1, 12) : r < 0.95 ? rnd.int(14, 34) : rnd.int(40, 120)) : rnd.int(1, 14);
-        at += gap * MINUTE + rnd.int(0, 50) * 1000;
-      }
-      if (live && isLast) at = now - (live.waitingMin ?? rnd.int(4, 70)) * MINUTE;
-      else if (live) at = Math.min(at, now - 75 * MINUTE + n * MINUTE);
+      at += gaps[n]!;
       const id = `m${n + 1}`;
       if (who === 'c') {
         const message = {
@@ -617,7 +625,7 @@ function build(b: Business, now: number): Doc[] {
   };
   for (let i = 0; i < b.leads; i++) saveStory(i);
 
-  // ── Un par de duplicados y un cliente con la ventana de 24 h cerrada
+  // ── Un par de duplicados
   const twin = leads[openPlan.length + 4]!;
   const copy: Lead = {
     ...twin,
@@ -632,11 +640,6 @@ function build(b: Business, now: number): Doc[] {
   Object.assign(twin, { email: copy.email, duplicated: true, ...derived({ ...twin, email: copy.email }) });
   leads.push({ ...copy, ...derived(copy) });
   put('leads/lead-duplicado/timeline/t0', { type: 'creado', text: 'Creó la ficha desde un archivo', actorId: admin.uid, actorName: admin.name, at: copy.createdAt });
-  const quiet = conversations.find((c) => c.status === 'abierta' && c.sla.waitingSince === null && c.assigneeId === host.id);
-  if (quiet) {
-    quiet.windowExpiresAt = now - 2 * HOUR;
-    quiet.lastInboundAt = now - 26 * HOUR;
-  }
 
   // ── Personas
   for (const p of b.people) {

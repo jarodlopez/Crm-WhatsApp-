@@ -169,7 +169,10 @@ export function useWorkspaceState(tenantId: string | null, uid: string | null): 
         me: self,
         members: byName(members.data),
         teams: byName(teams.data),
-        channels: byName(channels.data),
+        // Primero los del equipo principal: son la opción inicial de cada formulario.
+        channels: byName(channels.data).sort(
+          (a, b) => Number(b.teamId === t.defaultTeamId) - Number(a.teamId === t.defaultTeamId),
+        ),
         memberOf: find(members.data),
         teamOf: find(teams.data),
         channelOf: find(channels.data),
