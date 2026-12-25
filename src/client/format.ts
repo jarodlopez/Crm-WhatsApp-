@@ -1,4 +1,4 @@
-import { DAY, HOUR, MINUTE, dateKey, daysBetween } from '@/shared/time';
+import { DAY, HOUR, MINUTE, dateKey, daysBetween, zonedToUtc } from '@/shared/time';
 
 /** Formatos en español, en la zona horaria y moneda del negocio. */
 
@@ -114,4 +114,10 @@ export function toLocalInput(ts: number, timezone: string): string {
     timeStyle: 'short',
   }).format(ts);
   return parts.replace(' ', 'T');
+}
+
+/** Lo contrario: de <input type="datetime-local"> a milisegundos. null si está vacío. */
+export function fromLocalInput(value: string, timezone: string): number | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(value);
+  return m ? zonedToUtc(m[1]!, Number(m[2]), Number(m[3]), timezone) : null;
 }

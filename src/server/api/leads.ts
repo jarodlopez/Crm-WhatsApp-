@@ -1,5 +1,9 @@
 import 'server-only';
+import { canSeeConversation } from '@/shared/permissions';
+import { chatsOfLead } from '@/shared/queries';
 import * as s from '@/shared/schemas';
+import type { Conversation } from '@/shared/types';
+import { runQuery } from '../query';
 import { LIMITS, route } from '../router';
 import * as leads from '../services/leads';
 
@@ -124,4 +128,19 @@ route({
   body: s.assignLead,
   handler: ({ tenant, member, params, body, actor }) =>
     leads.assignLead(tenant, member, params.id!, body, actor),
+});
+
+route({
+  method: 'GET',
+  path: 'leads/:id/chats',
+  permission: 'lead.ver',
+  limit: LIMITS.read,
+  handler: async ({ tenant, member, params }) => {
+    const lead = await leads.getVisibleLead(tenant.id, member, params.id!);
+    const chats = (await runQuery<Conversation>(tenant.id, chatsOfLead(lead.id)))
+      .filter((c) => c.status !== 'latente' && canSeeConversation(member, c))
+      .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+      .map((c) => ({ id: c.id, status: c.status, channelId: c.channelId, at: c.lastMessageAt }));
+    return { chats };
+  },
 });
