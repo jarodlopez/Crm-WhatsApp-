@@ -1,0 +1,35 @@
+# dependencias
+node_modules/
+
+# next
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# entorno (nunca subir secretos)
+.env
+.env.*
+!.env.example
+*service-account*.json
+*serviceAccount*.json
+
+# firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+emulator-data/
+
+# pruebas
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# sistema
+.DS_Store
+*.log
+.vercel
+.vscode/
+.idea/
