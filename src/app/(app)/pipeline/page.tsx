@@ -11,6 +11,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import clsx from 'clsx';
 import { CalendarClock, EllipsisVertical, Megaphone, Plus } from 'lucide-react';
@@ -32,6 +33,17 @@ import { firstName } from '@/shared/text';
 import type { Lead, Stage } from '@/shared/types';
 
 const PAGE = 25;
+
+/** Con teclado, cada flecha pasa la tarjeta a la etapa vecina. */
+const byStage: KeyboardCoordinateGetter = (event, { currentCoordinates: at, context }) => {
+  const step = event.code === 'ArrowRight' ? 1 : event.code === 'ArrowLeft' ? -1 : 0;
+  if (step === 0) return undefined;
+  event.preventDefault();
+  const columns = [...context.droppableRects.values()].sort((a, b) => a.left - b.left);
+  const current = columns.findIndex((c) => at.x >= c.left && at.x < c.right);
+  const next = columns[current + step];
+  return current >= 0 && next ? { x: next.left + at.x - columns[current]!.left, y: at.y } : undefined;
+};
 
 function CardBody({ lead, now }: { lead: Lead; now: number }) {
   const { format } = useWorkspace();
@@ -214,7 +226,11 @@ export default function PipelinePage() {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: byStage,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
+      scrollBehavior: 'auto',
+    }),
   );
   const list = useMemo(() => Object.values(moves), [moves]);
 
@@ -245,7 +261,7 @@ export default function PipelinePage() {
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragging(null)}
         accessibility={{
-          screenReaderInstructions: { draggable: 'Enter abre la ficha. Espacio toma la tarjeta, las flechas la mueven y espacio la suelta.' },
+          screenReaderInstructions: { draggable: 'Enter abre la ficha. Espacio toma la tarjeta, las flechas izquierda y derecha la cambian de etapa y espacio la suelta.' },
           announcements: {
             onDragStart: () => 'Tarjeta tomada',
             onDragOver: ({ over }) => (over ? `Sobre ${tenant.stages.find((s) => s.id === over.id)?.name ?? ''}` : 'Fuera de las etapas'),

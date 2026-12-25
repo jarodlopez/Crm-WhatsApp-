@@ -107,6 +107,16 @@ test('mueve una tarjeta del pipeline arrastrando, con teclado y desde el menú',
   await expect(page.getByText(`${luz.nombre} pasó a Contactado`)).toBeVisible();
   await expect(columna('Contactado').getByRole('button', { name: new RegExp(`^${luz.nombre} `) })).toBeVisible();
 
+  // Con teclado: espacio la toma, cada flecha pasa una etapa y espacio la suelta
+  await tarjeta.focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('Sobre Contactado')).toBeAttached();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('Sobre Cita agendada')).toBeAttached();
+  await page.keyboard.press('Space');
+  await expect(page.getByText(`${luz.nombre} pasó a Cita agendada`)).toBeVisible();
+  await expect(columna('Cita agendada').getByRole('button', { name: new RegExp(`^${luz.nombre} `) })).toBeVisible();
+
   // Desde el menú: al ganar pide el valor de la venta
   await page.getByRole('button', { name: `Mover a ${luz.nombre}` }).click();
   await page.getByRole('menuitem', { name: 'Tratamiento aceptado' }).click();

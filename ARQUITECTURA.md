@@ -51,6 +51,10 @@ Tres reglas sostienen todo el diseño:
 | "Tick" disparado por varios orígenes | Los cron de Vercel Hobby corren una vez al día. El tick lo disparan también las pantallas abiertas, con candado para que corra una sola vez | Depender solo del cron |
 | Métricas en agregados por día y equipo | Un tablero de 30 días lee decenas de documentos, no miles de mensajes | Calcular leyendo mensajes |
 | Multimedia en Firestore por trozos, o en Cloud Storage | Cloud Storage exige el plan Blaze. En demo funciona sin tarjeta y en producción se activa con una variable | Solo Cloud Storage |
+| Consultas como datos, en `src/shared/queries.ts` | El navegador y el servidor arman la misma consulta, y un test comprueba que cada una tenga su índice | Escribir cada consulta donde se usa |
+| Repartir sin candados y escribir con condición | Con transacciones, varios clientes escribiendo a la vez se esperaban entre ellos hasta 20 segundos | Una transacción que bloquea al equipo |
+| Límites y candados se borran en el mantenimiento diario | El borrado automático de Firestore (TTL) exige facturación activa y rompería la publicación en el plan gratis | TTL |
+| Firestore por REST en producción | En funciones sin servidor arranca más rápido que gRPC. La integración corre de las dos formas | Solo gRPC |
 
 ## 3. Aislamiento entre negocios
 
@@ -64,7 +68,7 @@ El superadmin gestiona negocios, planes y límites, pero **no lee conversaciones
 
 ## 4. Modelo de datos
 
-Fechas en milisegundos UTC (número). Solo `expireAt` es `Timestamp`, porque así lo pide el borrado automático (TTL).
+Fechas en milisegundos UTC (número). La única excepción es la presencia, que escribe el navegador: usa la hora del servidor de Firestore y las reglas la comprueban.
 
 | Ruta | Contenido | Quién lee |
 |---|---|---|
@@ -78,6 +82,7 @@ Fechas en milisegundos UTC (número). Solo `expireAt` es `Timestamp`, porque as�
 | `…/leads/{id}/timeline/{id}` | Línea de tiempo | Según rol |
 | `…/conversations/{id}` | Conversación: estado, responsable, SLA, ventana de 24 h | Según rol |
 | `…/conversations/{id}/messages/{id}` | Mensajes, notas internas y eventos | Según rol |
+| `…/conversations/{id}/assignments/{id}` | Historial de asignación, con motivo y nota | Según rol |
 | `…/conversations/{id}/presence/{uid}` | Quién está viendo o escribiendo | Según rol |
 | `…/tasks/{id}` | Tareas y recordatorios | Responsable, su supervisor y admin |
 | `…/quickReplies/{id}` | Respuestas rápidas | Quien atiende |
@@ -89,12 +94,16 @@ Fechas en milisegundos UTC (número). Solo `expireAt` es `Timestamp`, porque as�
 | `…/stats/{día_equipo_n}` | Agregados | Solo servidor |
 | `…/media/{id}` y `chunks` | Archivos | Solo servidor (la API revisa el permiso) |
 | `…/identities/{llave}` | Teléfono o BSUID hacia lead y conversación | Solo servidor |
-| `…/usage/{canal_mes}` | Consumo de mensajes del mes | Solo servidor |
+| `…/usage/{canal_mes_n}` | Consumo de mensajes del mes, en particiones | Solo servidor |
 | `channelIndex/{phone_number_id}` | A qué negocio pertenece un número | Solo servidor |
-| `secrets/{t}_{canal}` | Token cifrado | Solo servidor |
-| `rateLimits/{llave}`, `locks/{llave}` | Límites y candados, con TTL | Solo servidor |
+| `secrets/{t}__{canal}` | Token cifrado | Solo servidor |
+| `rateLimits/{llave}`, `locks/{llave}` | Límites de peticiones y candados | Solo servidor |
 
 **Lead y contacto son lo mismo.** Una persona es un lead con una etapa. Puede tener una conversación por cada número del negocio. El responsable del lead y el de su conversación abierta se mueven juntos.
+
+**Estados de una conversación.** `abierta`, `cerrada` y `latente`. Latente es la que creó una campaña y el cliente todavía no respondió: no aparece en la bandeja, así un envío a mil personas no la llena.
+
+**Duplicados.** Cada ficha guarda si comparte teléfono o correo con otra (`duplicated`). Al fusionar, la conversación sigue por el número al que escribe el cliente.
 
 **Identidad.** Al llegar un mensaje se busca primero por BSUID y después por teléfono. Si aparecen los dos, quedan enlazados al mismo lead. Así, si más adelante la persona oculta su teléfono, la conversación continúa donde estaba.
 
@@ -129,14 +138,20 @@ La matriz vive en `src/shared/permissions.ts`. La usan la API para autorizar y l
 4. **Idempotencia**: el ID del documento sale del ID de WhatsApp. Si Meta repite el aviso, el documento ya existe y no pasa nada.
 5. Si trae `referral` (anuncio de clic a WhatsApp), se guardan anuncio, titular, enlace y `ctwa_clid` en el lead.
 6. Si el texto es una palabra de baja ("BAJA", "STOP"), se revoca el consentimiento y se confirma.
-7. Se aplica el enrutamiento y la asignación automática.
-8. Si algo falla, se responde 500 y Meta reintenta.
+7. Se aplica el enrutamiento y, ya fuera de la transacción, la asignación automática.
+8. Si algo falla, se responde 500 y Meta reintenta. Un chat que quedó sin repartir lo toma la siguiente revisión.
+
+Meta manda la hora en segundos enteros. Los mensajes del mismo segundo se ordenan por llegada.
 
 ### 6.2 Asignación
 
 Primero las **reglas de enrutamiento** (canal, anuncio, campaña o palabras clave) eligen equipo, habilidad y, si se quiere, asesores concretos. Después el equipo aplica su estrategia: manual, por turno (*round robin*), por carga o por habilidad.
 
-Solo participa quien está activo, disponible, dentro de su horario y por debajo de su máximo de chats. Cada asignación guarda **el motivo** en el historial ("Por carga: tenía 3 chats, el menor del equipo"). Todo ocurre en una transacción para que dos mensajes simultáneos no caigan mal repartidos.
+Solo participa quien está activo, disponible, dentro de su horario y por debajo de su máximo de chats. Cada asignación guarda **el motivo** en el historial ("Por carga: tenía 3 chats, el menor del equipo").
+
+- **Quien ya atendió a la persona la recibe de nuevo** si está disponible, también en equipos manuales. Es configurable.
+- **Quien devolvió un chat a la cola no lo vuelve a recibir** hasta que se cierre y se abra otra vez.
+- **Sin bloqueos.** Se decide con una foto del equipo y se escribe solo si el chat y la persona elegida siguen iguales. Si otro reparto se adelantó, se decide otra vez con datos nuevos, hasta 12 intentos. Dos mensajes simultáneos no se esperan ni caen mal repartidos.
 
 ### 6.3 SLA
 
@@ -157,17 +172,21 @@ El reloj cuenta solo horario hábil, descontando feriados, en la zona horaria de
 
 Segmento → se excluye a quien no dio consentimiento → destinatarios en cola → envío por lotes dentro del límite por minuto y del límite diario del número → reintentos con espera creciente solo en errores temporales → métricas por estados.
 
+Las métricas se cuentan sobre los destinatarios, que son la fuente real. No hay contadores que se desvíen ni un documento que reciba miles de escrituras seguidas.
+
 Un destinatario reclamado que quedó sin confirmar **no se reenvía**: es preferible un mensaje menos que uno repetido y cobrado dos veces.
 
 ### 6.6 Tick
 
-`runTick(negocio)` revisa SLA por vencer y vencidos, reasigna, reparte la cola, avanza campañas, manda recordatorios y compacta métricas. Lo disparan:
+`tick(negocio)` revisa SLA por vencer y vencidos, reasigna, reparte la cola, avanza campañas y manda recordatorios. Lo disparan:
 
 - las pantallas abiertas, una vez por minuto;
 - el cron de Vercel (`/api/cron/tick`);
 - cualquier programador externo que conozca `CRON_SECRET`.
 
-Un candado por negocio evita ejecuciones simultáneas.
+Un candado por negocio, sin transacción, evita ejecuciones simultáneas. Cada paso va por separado: si uno falla, los demás siguen y el que falló se intenta en la próxima revisión.
+
+Una vez al día, el cron además corrige contadores de carga, borra avisos de más de 45 días y límites vencidos, y renueva la demo.
 
 ### 6.7 Analítica
 
@@ -197,29 +216,36 @@ Cada evento suma, en la misma transacción, a un documento por **día, equipo y 
 - Cada endpoint declara permiso, esquema (Zod) y límite de peticiones.
 - Límites en memoria para todo, y en Firestore para lo sensible (acceso demo, envíos, importaciones, campañas).
 - Comparación en tiempo constante para firmas y secretos.
+- Cabeceras de seguridad en todas las páginas: CSP, HSTS, sin marcos externos.
+- El token de Meta solo viaja a dominios de Meta, también al descargar archivos.
+- Un número se activa solo después de comprobar su token. Nadie puede quedarse con el de otro negocio.
 - Las exportaciones CSV neutralizan fórmulas.
 - Un negocio demo **no puede conectar un número real**, para que los datos ficticios nunca reciban mensajes de verdad.
 - Auditoría de acciones sensibles con autor, fecha y detalle.
 
 ## 9. Modo demo
 
-Con `DEMO_MODE=true`:
+Con `NEXT_PUBLIC_DEMO_MODE=true`:
 
 - El acceso muestra un botón por rol, sin contraseñas en el navegador: el servidor emite un token para la cuenta demo.
 - Hay tres negocios de ejemplo (clínica, dealer y tienda) con datos recientes y 60 días de métricas.
 - El simulador permite escribir como cliente, llegar desde un anuncio y mandar ráfagas.
-- Los datos se pueden reiniciar con un botón.
+- Los datos se reinician con un botón, y solos cada 20 horas. Los chats abiertos se ponen en hora cada 3, para que no se vean todos vencidos.
+- Lo que alguien cree en la consola de Kodialabs de la demo se borra en la siguiente recarga.
+- Agregar personas o negocios no crea cuentas reales.
 
-Al salir del modo demo, las cuentas demo dejan de funcionar aunque sigan existiendo.
+Al apagarlo, las cuentas demo dejan de funcionar y sus negocios quedan quietos. `/instalacion` permite borrarlos sin tocar los reales.
 
 ## 10. Pruebas
 
 | Tipo | Qué cubre | Comando |
 |---|---|---|
-| Unitarias | SLA, asignación, enrutamiento, segmentos, costos, teléfonos, CSV, firma, métricas, permisos | `npm test` |
+| Unitarias | SLA, asignación, enrutamiento, segmentos, costos, teléfonos, CSV, métricas, permisos, índices | `npm test` |
 | Reglas | Aislamiento entre negocios y matriz de permisos, con emulador | `npm run test:rules` |
-| Integración | Webhook, idempotencia, asignación, SLA, campañas, API, con emulador | `npm run test:integration` |
-| E2E | Flujo principal en escritorio y móvil | `npm run test:e2e` |
+| Integración | Webhook firmado, idempotencia, concurrencia, asignación, SLA, campañas, API, adaptador de Meta con respuestas simuladas, demo | `npm run test:integration` |
+| Navegador | Flujo principal entre dos personas, roles, campañas, importación, pipeline, ajustes, móvil y accesibilidad (axe) en los dos temas | `npm run test:e2e` |
+
+Las tres últimas levantan los emuladores solas. Necesitan Node 24 y Java 25. Con `FIRESTORE_PREFER_REST=true` la integración usa REST, como producción.
 
 ## 11. Plan por fases
 
@@ -242,6 +268,6 @@ El avance real está en `PROGRESO.md`.
 
 Meta: [webhook](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint), [mensajes de texto y referral](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text/), [estados](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status), [BSUID](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/), [preferencias de usuario](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/user_preferences/), [precios](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), [cambios de precio](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages), [límites de mensajería](https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits), [rendimiento](https://developers.facebook.com/documentation/business-messaging/whatsapp/throughput/), [Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/), [alta de clientes](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider), [Graph API v27.0](https://developers.facebook.com/blog/post/2026/11/04/introducing-graph-api-v27-and-marketing-api-v27/).
 
-Vercel: [cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs), [límites](https://vercel.com/docs/limits), [límites de funciones](https://vercel.com/docs/functions/limitations). Firebase: [precios](https://firebase.google.com/pricing), [cuotas de Firestore](https://firebase.google.com/docs/firestore/quotas), [reglas](https://firebase.google.com/docs/firestore/security/rules-conditions), [Admin SDK 14](https://firebase.google.com/support/release-notes/admin/node). Next.js: documentación incluida en `node_modules/next/dist/docs`.
+Vercel: [cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs), [límites](https://vercel.com/docs/limits), [límites de funciones](https://vercel.com/docs/functions/limitations), [Git](https://vercel.com/docs/git). Firebase: [precios](https://firebase.google.com/pricing), [cuotas de Firestore](https://firebase.google.com/docs/firestore/quotas), [TTL](https://firebase.google.com/docs/firestore/ttl), [reglas](https://firebase.google.com/docs/firestore/security/rules-conditions), [creación de índices](https://firebase.google.com/docs/firestore/reference/rest/v1/projects.databases.collectionGroups.indexes/create), [Admin SDK 14](https://firebase.google.com/support/release-notes/admin/node). Next.js: documentación incluida en `node_modules/next/dist/docs`.
 
 El entorno donde se construyó no podía abrir esos sitios directamente. Se consultaron por buscador, así que conviene contrastar precios y campos con la página viva antes de conectar un número real.

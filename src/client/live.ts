@@ -52,7 +52,9 @@ function build(tenantId: string, spec: QuerySpec, withLimit = true): Query<Docum
 function describe(error: { code?: string; message: string }): string {
   if (error.code === 'permission-denied') return 'No tenés permiso para ver esto';
   if (error.code === 'failed-precondition') {
-    return 'Falta crear un índice en Firestore. Volvé a desplegar firestore.indexes.json';
+    return error.message.includes('building')
+      ? 'Firestore está creando los índices. Probá de nuevo en unos minutos'
+      : 'Falta un índice en Firestore. Publicalo desde /instalacion';
   }
   if (error.code === 'resource-exhausted') return 'Se alcanzó la cuota diaria de Firebase';
   return 'No pudimos leer los datos. Revisá tu conexión';

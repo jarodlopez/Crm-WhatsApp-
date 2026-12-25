@@ -33,7 +33,7 @@ export function ScheduleEditor({ value, onChange }: { value: WeekSchedule; onCha
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {spans.length === 0 && <p className="py-2 text-[0.8125rem] text-ink-3">Cerrado</p>}
               {spans.map((s, i) => (
-                <div key={i} className="flex items-center gap-2">
+                <div key={i} className="flex flex-wrap items-center gap-2">
                   <Input type="time" aria-label={`${name}, abre`} className="!w-32" value={s.start} onChange={(e) => setDay(day, spans.map((x, n) => (n === i ? { ...x, start: e.target.value } : x)))} />
                   <span className="text-xs text-ink-3">a</span>
                   <Input
@@ -43,6 +43,7 @@ export function ScheduleEditor({ value, onChange }: { value: WeekSchedule; onCha
                     value={s.end === '24:00' ? '00:00' : s.end}
                     onChange={(e) => setDay(day, spans.map((x, n) => (n === i ? { ...x, end: e.target.value === '00:00' ? '24:00' : e.target.value } : x)))}
                   />
+                  {s.end < s.start && <span className="text-xs text-ink-3">del día siguiente</span>}
                   {spans.length > 1 && <IconButton label={`Quitar tramo de ${name}`} icon={X} size="sm" onClick={() => setDay(day, spans.filter((_, n) => n !== i))} />}
                 </div>
               ))}

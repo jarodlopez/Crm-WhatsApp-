@@ -224,16 +224,18 @@ export async function deleteTeam(tenant: Tenant, id: string, actor: ActorInfo): 
     refs.members.where('teamIds', 'array-contains', id).where('active', '==', true).count().get(),
     refs.channels.where('teamId', '==', id).count().get(),
   ]);
-  const uses = [
-    [chats.data().count, 'chats abiertos'],
-    [leads.data().count, 'leads'],
-    [members.data().count, 'personas'],
-    [channels.data().count, 'números'],
-  ].filter(([n]) => Number(n) > 0);
+  const uses = (
+    [
+      [chats.data().count, 'chat abierto', 'chats abiertos'],
+      [leads.data().count, 'lead', 'leads'],
+      [members.data().count, 'persona', 'personas'],
+      [channels.data().count, 'número', 'números'],
+    ] as const
+  ).filter(([n]) => n > 0);
   if (uses.length > 0) {
     throw conflict(
       'equipo_en_uso',
-      `Todavía tiene ${uses.map(([n, what]) => `${n} ${what}`).join(', ')}. Pasalos a otro equipo primero`,
+      `Todavía tiene ${uses.map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(', ')}. Pasalos a otro equipo primero`,
     );
   }
   const batch = db().batch();
