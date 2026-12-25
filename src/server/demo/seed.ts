@@ -350,6 +350,10 @@ function build(b: Business, now: number): Doc[] {
   };
   const hourOf = (at: number) => zoned(at, tenant.timezone).hour;
 
+  /** Envío de la campaña que ya terminó */
+  const sentAt = now - 9 * DAY;
+  let prospects = 0;
+
   // ── Historias, de la más reciente a la más antigua
   const leads: Lead[] = [];
   const conversations: Conversation[] = [];
@@ -566,7 +570,10 @@ function build(b: Business, now: number): Doc[] {
     const path = tenant.stages.filter((s) => s.kind === 'abierta');
     const won = tenant.stages.find((s) => s.kind === 'ganada')!;
     const lost = tenant.stages.find((s) => s.kind === 'perdida')!;
-    const outcome = live ? 'abierta' : rnd.chance(0.3) ? 'ganada' : rnd.chance(0.42) ? 'perdida' : 'abierta';
+    // De quienes venían de un anuncio, uno de cada tres compra en los días que siguen a la campaña.
+    const prospect = !live && source === 'anuncio' && consented && at < sentAt && at > sentAt - 25 * DAY;
+    const nudged = prospect && prospects++ % 3 === 0;
+    const outcome = live ? 'abierta' : nudged || rnd.chance(0.3) ? 'ganada' : rnd.chance(0.42) ? 'perdida' : 'abierta';
     const steps =
       outcome === 'ganada'
         ? [...path.slice(1).map((s) => s.id), won.id]
@@ -574,8 +581,9 @@ function build(b: Business, now: number): Doc[] {
           ? [...path.slice(1, 1 + rnd.int(0, path.length - 1)).map((s) => s.id), lost.id]
           : path.slice(1, 1 + (live ? rnd.int(0, 1) : rnd.int(0, path.length - 1))).map((s) => s.id);
     let when = at;
-    for (const stageId of steps) {
+    for (const [n, stageId] of steps.entries()) {
       when = Math.min(now - 5 * MINUTE, when + (live ? 5 * MINUTE : rnd.int(3, 40) * HOUR));
+      if (nudged && n === steps.length - 1) when = Math.max(when, sentAt + (6 + ((i * 7) % 60)) * HOUR);
       const stage = tenant.stages.find((s) => s.id === stageId)!;
       const from = tenant.stages.find((s) => s.id === lead.stageId)!;
       const reached = newlyReached(tenant.stages, lead.reached, stageId);
@@ -702,7 +710,6 @@ function build(b: Business, now: number): Doc[] {
     variables: marketing.variables, teamId: b.teams[0]!.id, unitCost: tenant.rates.marketing, note: '',
     createdBy: admin.uid, createdByName: admin.name,
   };
-  const sentAt = now - 9 * DAY;
   const reachedLeads = leads.filter((l) => l.consent.status === 'otorgado' && l.phone && l.source === 'anuncio' && l.createdAt < sentAt);
   const totals = { ...emptyCampaignStats(), audiencia: reachedLeads.length, sinConsentimiento: 11 };
   const text = `${marketing.header}\n\n${marketing.body}\n\n${marketing.footer}`;

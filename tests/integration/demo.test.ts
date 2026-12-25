@@ -8,7 +8,7 @@ import { deleteDemo, fullStatus } from '@/server/services/setup';
 import { tick } from '@/server/services/tick';
 import { SYSTEM } from '@/server/writers';
 import { HOUR } from '@/shared/time';
-import type { Conversation, Lead, Member } from '@/shared/types';
+import type { Campaign, Conversation, Lead, Member } from '@/shared/types';
 
 /** La demo debe verse viva a cualquier hora, sin que nadie la cuide. */
 
@@ -37,6 +37,15 @@ describe('datos de demostración', () => {
       expect(leads.data().count, id).toBeGreaterThan(20);
       expect(chats.data().count, id).toBeGreaterThan(20);
       expect(campaigns.size + stats.data().count, id).toBeGreaterThan(20);
+
+      // La campaña de ejemplo enseña todo el recorrido, y sus números salen de sus destinatarios.
+      const sent = campaigns.docs.find((d) => d.id === 'terminada')!;
+      const { convertidos, ingresos, respondidos } = (sent.data() as Campaign).stats;
+      const buyers = await sent.ref.collection('recipients').where('convertedAt', '>', 0).get();
+      expect(convertidos, id).toBeGreaterThan(0);
+      expect(respondidos, id).toBeGreaterThanOrEqual(convertidos);
+      expect(ingresos, id).toBeGreaterThan(0);
+      expect(buyers.size, id).toBe(convertidos);
     }
   });
 
