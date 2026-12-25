@@ -59,6 +59,18 @@ No se pidieron y no están hechas: Instagram y Messenger (la interfaz de canales
 ## Para retomar
 
 - Node 24 y Java 25. Todo se corre con los comandos del README.
+- Una sesión de Claude Code en la nube trae versiones anteriores. Esto la prepara en medio minuto, desde la carpeta del repositorio:
+
+  ```bash
+  V=https://nodejs.org/dist/latest-v24.x
+  mkdir -p ~/node24
+  curl -fsSL "$V/$(curl -fsSL $V/SHASUMS256.txt | awk '/linux-x64.tar.xz/ {print $2}')" | tar -xJ --strip-components=1 -C ~/node24
+  apt-get update -qq && apt-get install -y -qq openjdk-25-jre-headless
+  export JAVA_HOME=/usr/lib/jvm/java-1.25.0-openjdk-amd64
+  export PATH=~/node24/bin:$JAVA_HOME/bin:$PATH
+  npm ci
+  ```
+
 - Una consulta nueva va en `src/shared/queries.ts` y su índice en `firestore.indexes.json`. Si falta, `npm test` lo dice.
 - Un endpoint nuevo va en `src/server/api`, con su permiso y su límite. La matriz de permisos está en `src/shared/permissions.ts` y su copia para lectura, en `firestore.rules`.
 - La documentación de Next.js viene en `node_modules/next/dist/docs`.
