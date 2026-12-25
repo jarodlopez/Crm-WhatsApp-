@@ -94,8 +94,6 @@ async function write(
   const refs = tenantRefs(tenant.id);
   const calendar = calendarOf(tenant);
   const now = Date.now();
-  // Un aviso atrasado conserva su hora, pero nunca queda en el futuro.
-  const at = Math.min(m.at, now);
 
   // ── Lecturas
   const person = await findPerson(tx, refs, m.from);
@@ -109,6 +107,12 @@ async function write(
   const known = leadSnap ? read<Lead>(leadSnap) : null;
   const chats = chatSnaps.map((s) => read<Conversation>(s)).filter((c) => c !== null);
   const current = known ? (chats.find((c) => c.channelId === channel.id) ?? null) : null;
+  // Un aviso atrasado conserva su hora, pero nunca queda en el futuro. Meta la manda en
+  // segundos: lo que llega en el mismo segundo se ordena por llegada.
+  const sent = Math.min(m.at, now);
+  const previous = current?.lastMessageAt ?? 0;
+  const sameSecond = Math.floor(previous / 1000) === Math.floor(sent / 1000);
+  const at = sameSecond ? Math.max(sent, previous + 1) : sent;
 
   const chatRef = refs.conversations.doc(current?.id ?? refs.conversations.doc().id);
   const messageRef = chatRef.collection('messages').doc(messageId(m.externalId));
@@ -296,7 +300,13 @@ async function write(
     lastMessageAt: Math.max(at, current?.status === 'abierta' ? current.lastMessageAt : 0),
     lastInboundAt: at,
     windowExpiresAt: at + WINDOW_MS,
-    contact: { name: lead.name, phone: lead.phone, userId: lead.userId, username: lead.username },
+    // Se responde al número desde el que escribe, aunque su ficha guarde otro (fichas unidas).
+    contact: {
+      name: lead.name,
+      phone: m.from.phone ?? current?.contact.phone ?? null,
+      userId: m.from.userId ?? current?.contact.userId ?? null,
+      username: m.from.username ?? current?.contact.username ?? null,
+    },
     ...(m.ad ? { ad: m.ad, freeEntryUntil: at + FREE_ENTRY_MS } : {}),
     updatedAt: now,
   };

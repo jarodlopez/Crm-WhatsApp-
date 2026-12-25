@@ -123,19 +123,20 @@ const BUSINESSES: Business[] = [
     teams: [
       { id: 'citas', name: 'Citas y recepción', color: 'lima', strategy: 'carga' },
       { id: 'tratamientos', name: 'Tratamientos', color: 'violeta', strategy: 'habilidad' },
+      { id: 'masaya', name: 'Sucursal Masaya', color: 'cian', strategy: 'manual' },
     ],
     people: [
-      { id: admin.uid, name: admin.name, role: 'admin', teams: ['citas', 'tratamientos'] },
-      { id: supervisor.uid, name: supervisor.name, role: 'supervisor', teams: ['citas', 'tratamientos'] },
-      { id: asesor.uid, name: asesor.name, role: 'asesor', teams: ['citas'] },
-      { id: 'demo-kevin', name: 'Kevin Torres', role: 'asesor', teams: ['citas'] },
+      { id: admin.uid, name: admin.name, role: 'admin', teams: ['citas', 'tratamientos', 'masaya'] },
+      { id: supervisor.uid, name: supervisor.name, role: 'supervisor', teams: ['citas', 'tratamientos', 'masaya'] },
+      { id: asesor.uid, name: asesor.name, role: 'asesor', teams: ['citas', 'masaya'] },
+      { id: 'demo-kevin', name: 'Kevin Torres', role: 'asesor', teams: ['citas', 'masaya'] },
       { id: 'demo-ana', name: 'Ana Pineda', role: 'asesor', teams: ['tratamientos'], skills: ['Ortodoncia', 'Implantes'] },
       { id: 'demo-josue', name: 'Josué Lacayo', role: 'asesor', teams: ['tratamientos', 'citas'], availability: 'ocupado' },
       { id: lectura.uid, name: lectura.name, role: 'lectura', teams: [] },
     ],
     channels: [
       { id: 'principal', name: 'WhatsApp principal', phone: '50522000100', team: 'citas' },
-      { id: 'masaya', name: 'Sucursal Masaya', phone: '50522000101', team: 'citas' },
+      { id: 'masaya', name: 'Sucursal Masaya', phone: '50522000101', team: 'masaya' },
     ],
   },
   {
@@ -157,7 +158,7 @@ const BUSINESSES: Business[] = [
     branches: [{ id: 'norte', name: 'Carretera Norte', address: 'Km 5', phone: '+505 2200 0200' }],
     teams: [
       { id: 'ventas', name: 'Ventas', color: 'lima', strategy: 'turno' },
-      { id: 'credito', name: 'Crédito', color: 'azul', strategy: 'carga' },
+      { id: 'credito', name: 'Crédito', color: 'azul', strategy: 'manual' },
     ],
     people: [
       { id: admin.uid, name: admin.name, role: 'admin', teams: ['ventas', 'credito'] },
@@ -184,7 +185,7 @@ const BUSINESSES: Business[] = [
       address: 'Galerías, local 14, Managua',
     },
     branches: [{ id: 'galerias', name: 'Galerías', address: 'Local 14', phone: '+505 2200 0300' }],
-    teams: [{ id: 'ventas', name: 'Ventas en línea', color: 'rosa', strategy: 'carga' }],
+    teams: [{ id: 'ventas', name: 'Ventas en línea', color: 'rosa', strategy: 'manual' }],
     people: [
       { id: admin.uid, name: admin.name, role: 'admin', teams: ['ventas'] },
       { id: 'demo-elena', name: 'Elena Cano', role: 'asesor', teams: ['ventas'] },
@@ -217,6 +218,13 @@ const OPEN_PLAN: OpenPlan[] = [
   { owner: 'otro', waitingMin: null },
   { owner: 'otro', waitingMin: null },
 ];
+
+const WHY: Record<Team['assignment']['strategy'], string> = {
+  carga: 'Por carga: tenía menos chats abiertos',
+  turno: 'Por turno: era quien seguía',
+  habilidad: 'Por habilidad',
+  manual: 'Lo tomó de la cola',
+};
 
 const openPlanOf = (b: Business) => (b.leads > 100 ? OPEN_PLAN : OPEN_PLAN.slice(0, 7));
 
@@ -340,6 +348,8 @@ function build(b: Business, now: number): Doc[] {
   const leads: Lead[] = [];
   const conversations: Conversation[] = [];
   const openPlan = openPlanOf(b);
+  /** Los chats en cola van al equipo manual: en los demás se repartirían solos al minuto. */
+  const queue = b.teams.find((t) => t.strategy === 'manual') ?? b.teams[0]!;
 
   const saveStory = (i: number) => {
     const script = rnd.pick(SCRIPTS[b.industry]) as Script;
@@ -353,18 +363,20 @@ function build(b: Business, now: number): Doc[] {
     let acc = 0;
     const source = SOURCES.find(([, p]) => (acc += p) > roll)?.[0] ?? 'whatsapp';
     const ad = source === 'anuncio' ? adOf(DEMO_ADS[b.industry][rnd.pick(['a', 'a', 'b', 'c'] as const)]) : null;
-    const channel = channels[channels.length > 1 && i % 4 === 3 ? 1 : 0]!;
 
     const treats = b.id === 'demo-clinica' && ['ortodoncia', 'implante'].includes(script.item);
     const teamId =
       live?.owner === 'demo'
         ? host.teams[0]!
-        : treats
-          ? 'tratamientos'
-          : b.teams.length > 1 && i % 3 === 2 && live?.owner !== 'cola'
-            ? b.teams[1]!.id
-            : b.teams[0]!.id;
+        : live?.owner === 'cola'
+          ? queue.id
+          : treats
+            ? 'tratamientos'
+            : b.teams.length > 1 && i % 3 === 2
+              ? b.teams[1 + (Math.floor(i / 3) % (b.teams.length - 1))]!.id
+              : b.teams[0]!.id;
     const team = teams.get(teamId)!;
+    const channel = channels.find((c) => c.teamId === teamId) ?? channels[0]!;
     const crew = agents.filter((a) => a.teams.includes(teamId));
     const agent =
       live?.owner === 'demo'
@@ -466,12 +478,13 @@ function build(b: Business, now: number): Doc[] {
     }
     if (chat.assigneeId) {
       record(teamId, begin, stat.assigned(agent.id));
-      timeline.push({ type: 'asignacion', text: `Asignado a ${agent.name}. Por carga`, actorId: null, actorName: 'Sistema', at: begin + 2 });
+      const reason = WHY[team.assignment.strategy];
+      timeline.push({ type: 'asignacion', text: `Asignado a ${agent.name}. ${reason}`, actorId: null, actorName: 'Sistema', at: begin + 2 });
       put(`conversations/${chatId}/assignments/a1`, {
         conversationId: chatId, leadId, fromId: null, fromName: null, toId: agent.id, toName: agent.name,
-        teamId, reason: 'Por carga', note: '', actorId: null, actorName: 'Sistema', at: begin + 2,
+        teamId, reason, note: '', actorId: null, actorName: 'Sistema', at: begin + 2,
       });
-      const ev = eventMessage('ev-asignado', `Asignado a ${agent.name} · Por carga`, begin + 2, SYSTEM);
+      const ev = eventMessage('ev-asignado', `Asignado a ${agent.name} · ${reason}`, begin + 2, SYSTEM);
       put(`conversations/${chatId}/messages/${ev.id}`, ev);
     }
 
@@ -587,9 +600,6 @@ function build(b: Business, now: number): Doc[] {
       timeline.push({ type: 'conversacion', text: 'Cerró el chat', actorId: agent.id, actorName: agent.name, at: closedAt });
     } else {
       chat = { ...chat, unread, priority: script.tag === 'urgente' ? 'urgente' : 'normal', tagIds: script.tag ? [script.tag] : [] };
-      // La cola espera a alguien que no está disponible: si no, se repartiría sola al minuto.
-      const away = crew.find((a) => a.availability && a.availability !== 'disponible');
-      if (live.owner === 'cola' && away) chat = { ...chat, memberIds: [away.id] };
       if (chat.assigneeId) open.set(chat.assigneeId, (open.get(chat.assigneeId) ?? 0) + 1);
     }
     chat = {
@@ -901,6 +911,19 @@ async function assertDemoOnly(): Promise<void> {
   }
 }
 
+/** Negocios que alguien creó al probar la consola de Kodialabs en la demo. */
+async function removeExtras(): Promise<void> {
+  const ours = new Set(BUSINESSES.map((b) => b.id));
+  const demos = await db().collection('tenants').where('demo', '==', true).get();
+  for (const extra of demos.docs) {
+    if (ours.has(extra.id)) continue;
+    const index = await db().collection('channelIndex').where('tenantId', '==', extra.id).get();
+    await commit(index.docs, (batch, d) => batch.delete(d.ref));
+    await db().recursiveDelete(extra.ref);
+    forget(extra.id);
+  }
+}
+
 /** Vuelve a crear los negocios de demostración, y solo esos. */
 export async function seedDemo(): Promise<{ documents: number }> {
   await assertDemoOnly();
@@ -910,6 +933,7 @@ export async function seedDemo(): Promise<{ documents: number }> {
   const docs = buildDemo().filter((d) => !plans.has(d.path));
   const existing = await Promise.all(BUSINESSES.map((b) => everythingIn(tenantRefs(b.id).root)));
   await replace(docs, existing.flat());
+  await removeExtras();
   for (const b of BUSINESSES) forget(b.id);
   const now = Date.now();
   await store.doc(STATE).set({ seededAt: now, liveAt: now, until: 0 } satisfies DemoState);

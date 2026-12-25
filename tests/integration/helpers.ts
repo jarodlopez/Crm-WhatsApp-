@@ -2,9 +2,10 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
 import type { AssignmentPolicy, Channel, Conversation, Industry, Lead, Member, Message, Role, Tenant } from '@/shared/types';
 import { handle } from '@/server/api';
-import { signBody } from '@/server/crypto';
+import { sha256, signBody } from '@/server/crypto';
 import { flush } from '@/server/defer';
 import { auth, db } from '@/server/firebase';
+import { resetMemoryLimits } from '@/server/rate-limit';
 import { forget, getTenant, read, tenantRefs } from '@/server/refs';
 import { addMember } from '@/server/services/accounts';
 import { createTenant, DEFAULT_ASSIGNMENT } from '@/server/services/platform';
@@ -107,7 +108,7 @@ export async function call<T = Record<string, unknown>>(
   path: string,
   body?: unknown,
 ): Promise<Reply<T>> {
-  const [route, search = ''] = path.split('?');
+  const [route] = path.split('?');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (person) headers.Authorization = `Bearer ${await tokenFor(person.id)}`;
   const request = new Request(`http://localhost/api/t/${tenantId}/${path}`, {
@@ -115,12 +116,17 @@ export async function call<T = Record<string, unknown>>(
     headers,
     body: body === undefined ? undefined : body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body),
   });
-  void search;
   const response = await handle(request, tenantId, route!.split('/'));
   await flush();
   const type = response.headers.get('content-type') ?? '';
   const data = type.includes('json') ? await response.clone().json() : {};
   return { status: response.status, data, response };
+}
+
+/** Borra el contador de una acción costosa: las pruebas la repiten más que una persona. */
+export async function clearLimit(person: Person, route: string): Promise<void> {
+  resetMemoryLimits();
+  await db().collection('rateLimits').doc(sha256(`${person.id}:${route}`).slice(0, 40)).delete();
 }
 
 // ───────────────────────── Mensajes de clientes
@@ -279,9 +285,4 @@ export function fakeGraph(answer: (call: GraphCall) => GraphAnswer): { calls: Gr
       : Response.json(json ?? {}, { status });
   });
   return { calls, restore: () => spy.mockRestore() };
-}
-
-export async function cleanSecrets(tenantId: string): Promise<string[]> {
-  const snap = await db().collection('secrets').get();
-  return snap.docs.filter((d) => d.id.startsWith(`${tenantId}__`)).map((d) => JSON.stringify(d.data()));
 }

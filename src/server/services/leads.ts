@@ -260,7 +260,9 @@ export async function updateLead(
     }
     if (changed.includes('name') || changed.includes('phone')) {
       for (const d of chats.docs) {
-        tx.update(d.ref, { 'contact.name': next.name, 'contact.phone': phone });
+        // Quien ya escribió conserva el número desde el que escribe: ahí llega la respuesta.
+        const wrote = (d.data() as Conversation).lastInboundAt !== null;
+        tx.update(d.ref, { 'contact.name': next.name, ...(wrote ? {} : { 'contact.phone': phone }) });
       }
     }
     addTimeline(
