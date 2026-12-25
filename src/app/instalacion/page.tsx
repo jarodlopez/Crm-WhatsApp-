@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, CloudUpload, Copy, Database, KeyRound, RefreshCw, Shield, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, CloudUpload, Copy, Database, KeyRound, RefreshCw, Shield, Trash2, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAction } from '@/client/action';
@@ -12,6 +12,7 @@ import { Section } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Notice, PageLoading } from '@/components/ui/feedback';
 import { Field, Input, Textarea } from '@/components/ui/form';
+import { Confirm } from '@/components/ui/overlay';
 
 interface Status {
   client: boolean;
@@ -88,6 +89,7 @@ export default function SetupPage() {
   const create = useAction({ quiet: true });
   const demo = useAction({ quiet: true });
   const publish = useAction({ quiet: true });
+  const [removing, setRemoving] = useState(false);
 
   const load = () => {
     send<Status>('GET', '/api/instalacion', undefined, { anonymous: true })
@@ -226,6 +228,22 @@ export default function SetupPage() {
           )}
         </>
       )}
+      {!status.demo && checks?.some((c) => c.id === 'demo' && c.state === 'aviso') && (
+        <Section title="Datos de demostración" description="La demo está apagada y nadie puede entrar a ella, pero sus datos siguen guardados.">
+          <Button icon={Trash2} onClick={() => setRemoving(true)}>
+            Borrar datos de demostración
+          </Button>
+        </Section>
+      )}
+      <Confirm
+        open={removing}
+        onClose={() => setRemoving(false)}
+        title="Borrar datos de demostración"
+        description="Se borran los negocios de ejemplo con sus chats, leads y cuentas. Los negocios reales no se tocan. No se puede deshacer."
+        action="Borrar"
+        danger
+        onConfirm={() => demo.run(async () => setChecks((await post<{ checks: Check[] }>({ action: 'borrar_demo' })).checks), 'Datos de demostración borrados')}
+      />
       {link && <LinkDialog result={{ name: admin.name, link, existing: true }} onClose={() => setLink(null)} />}
     </main>
   );

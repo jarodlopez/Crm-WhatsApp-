@@ -23,6 +23,8 @@ export function firebase() {
   const existing = getApps()[0];
   const app = existing ?? initializeApp(config);
   const auth = getAuth(app);
+  // Los correos para cambiar la contraseña salen en español.
+  auth.languageCode = 'es';
   const db = getFirestore(app);
   if (EMULATORS && !existing) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

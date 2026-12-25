@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { flush } from '@/server/defer';
 import { db } from '@/server/firebase';
 import { forget, getTenant, read, tenantRefs } from '@/server/refs';
-import { ensureDemo } from '@/server/demo/seed';
+import { DEMO_USERS, ensureDemo } from '@/server/demo/seed';
 import { createTenant } from '@/server/services/platform';
+import { deleteDemo, fullStatus } from '@/server/services/setup';
 import { tick } from '@/server/services/tick';
 import { SYSTEM } from '@/server/writers';
 import { HOUR } from '@/shared/time';
@@ -99,5 +100,31 @@ describe('datos de demostración', () => {
     forget(TENANT);
     await ensureDemo(true);
     // Son dos recargas de miles de documentos.
+  }, 90_000);
+
+  it('al apagarla se borra todo lo suyo y nada de un negocio real', async () => {
+    const real = await createTenant(
+      { name: 'Cliente real', industry: 'tienda', planId: 'inicio', country: 'NI', timezone: 'America/Managua', currency: 'USD', adminName: 'Admin real', adminEmail: 'admin-real@prueba.example' },
+      SYSTEM,
+      false,
+    );
+    const demoCheck = async () => (await fullStatus()).find((c) => c.id === 'demo')!;
+    await expect(deleteDemo()).rejects.toMatchObject({ code: 'demo_encendida' });
+    try {
+      process.env.NEXT_PUBLIC_DEMO_MODE = 'false';
+      expect(await demoCheck()).toMatchObject({ state: 'aviso', detail: expect.stringContaining('siguen guardados') });
+      await deleteDemo();
+      expect(await demoCheck()).toMatchObject({ state: 'ok' });
+      expect((await db().collection('tenants').where('demo', '==', true).get()).empty).toBe(true);
+      expect((await refs.leads.count().get()).data().count).toBe(0);
+      expect((await db().collection('users').doc(DEMO_USERS.admin.uid).get()).exists).toBe(false);
+      const kept = tenantRefs(real.id);
+      expect((await kept.root.get()).exists).toBe(true);
+      expect((await kept.members.get()).size).toBe(1);
+    } finally {
+      process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
+      await tenantRefs(real.id).root.update({ status: 'suspendido' });
+      await ensureDemo(true);
+    }
   }, 90_000);
 });

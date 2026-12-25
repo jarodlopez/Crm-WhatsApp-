@@ -4,10 +4,10 @@ import { parseFirebaseConfig } from '@/shared/firebase-config';
 import { chatsByStatus, leadList, waitingChats } from '@/shared/queries';
 import type { Member, UserProfile } from '@/shared/types';
 import { parseKey } from '../crypto';
-import { ensureDemo } from '../demo/seed';
+import { ensureDemo, removeDemo } from '../demo/seed';
 import { env } from '../env';
-import { ApiError, invalid } from '../errors';
-import { auth, db, firebaseApp } from '../firebase';
+import { conflict, invalid } from '../errors';
+import { auth, db, firebaseApp, passwordLink } from '../firebase';
 import { buildQuery } from '../query';
 import { ensurePlans } from './platform';
 import { localRules } from './publish';
@@ -91,6 +91,16 @@ async function checkRules(): Promise<Check> {
   }
 }
 
+/** ¿Quedan negocios de ejemplo después de apagar la demo? */
+async function demoLeft(): Promise<boolean> {
+  if (env.demo || !(env.useEmulators || env.serviceAccount)) return false;
+  try {
+    return !(await db().collection('tenants').where('demo', '==', true).limit(1).get()).empty;
+  } catch {
+    return false;
+  }
+}
+
 export async function fullStatus(): Promise<Check[]> {
   const config = clientConfig();
   const account = env.serviceAccount;
@@ -141,7 +151,17 @@ export async function fullStatus(): Promise<Check[]> {
   };
   has('cifrado', 'ENCRYPTION_KEY', parseKey(env.encryptionKey) !== null, 'Válida. No la cambiés: los tokens guardados dependen de ella', 'Hacen falta 32 bytes. Generala con: openssl rand -base64 32');
   has('cron', 'CRON_SECRET', env.cronSecret.length >= 16, 'Lista', 'Poné un texto largo al azar: protege las tareas automáticas');
-  has('demo', 'Modo demo', !env.demo, 'Apagado', 'Encendido: cualquiera con la dirección entra a los negocios de ejemplo. Apagalo al empezar con clientes reales', 'aviso');
+  const left = await demoLeft();
+  has(
+    'demo',
+    'Modo demo',
+    !env.demo && !left,
+    'Apagado',
+    left
+      ? 'Apagado, pero sus negocios de ejemplo siguen guardados. Podés borrarlos abajo'
+      : 'Encendido: cualquiera con la dirección entra a los negocios de ejemplo. Apagalo al empezar con clientes reales',
+    'aviso',
+  );
   has('meta_clave', 'META_APP_SECRET', env.meta.appSecret !== '', 'Lista: se valida la firma de cada mensaje', 'Hace falta para recibir mensajes reales de WhatsApp', 'opcional');
   has('meta_token', 'META_VERIFY_TOKEN', env.meta.verifyToken !== '', 'Listo', 'Hace falta para conectar el webhook en Meta', 'opcional');
   has('registro', 'Conexión con un clic (Embedded Signup)', env.meta.embeddedSignup && env.meta.appId !== '', 'Encendida', 'Apagada. Se activa con NEXT_PUBLIC_META_EMBEDDED_SIGNUP=true cuando Meta apruebe tu app', 'opcional');
@@ -176,10 +196,16 @@ export async function createSuperadmin(input: { name: string; email: string }): 
     { merge: true },
   );
   await ensurePlans();
-  return { link: await auth().generatePasswordResetLink(input.email) };
+  return { link: await passwordLink(input.email) };
 }
 
 export async function loadDemo(): Promise<void> {
-  if (!env.demo) throw new ApiError(409, 'demo_apagada', 'Primero poné NEXT_PUBLIC_DEMO_MODE=true y volvé a desplegar');
+  if (!env.demo) throw conflict('demo_apagada', 'Primero poné NEXT_PUBLIC_DEMO_MODE=true y volvé a desplegar');
   await ensureDemo(true);
+}
+
+/** Con la demo encendida se volvería a cargar sola: por eso se exige apagarla antes. */
+export async function deleteDemo(): Promise<void> {
+  if (env.demo) throw conflict('demo_encendida', 'Primero poné NEXT_PUBLIC_DEMO_MODE=false y volvé a desplegar');
+  await removeDemo();
 }

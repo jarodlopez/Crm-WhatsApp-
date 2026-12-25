@@ -28,7 +28,7 @@ import type {
   UserProfile,
 } from '@/shared/types';
 import { env } from '../env';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { lostRace } from '../lease';
 import { calendarOf, forget, tenantRefs } from '../refs';
 import { eventMessage } from '../services/assign';
@@ -915,17 +915,25 @@ async function assertDemoOnly(): Promise<void> {
   }
 }
 
-/** Negocios que alguien creó al probar la consola de Kodialabs en la demo. */
-async function removeExtras(): Promise<void> {
-  const ours = new Set(BUSINESSES.map((b) => b.id));
+/** Borra los negocios de demostración con todo lo suyo, salvo los indicados. */
+async function removeTenants(keep: string[]): Promise<void> {
   const demos = await db().collection('tenants').where('demo', '==', true).get();
-  for (const extra of demos.docs) {
-    if (ours.has(extra.id)) continue;
-    const index = await db().collection('channelIndex').where('tenantId', '==', extra.id).get();
-    await commit(index.docs, (batch, d) => batch.delete(d.ref));
-    await db().recursiveDelete(extra.ref);
-    forget(extra.id);
+  for (const tenant of demos.docs) {
+    if (keep.includes(tenant.id)) continue;
+    const index = await db().collection('channelIndex').where('tenantId', '==', tenant.id).get();
+    const all = [...(await everythingIn(tenant.ref)), ...index.docs.map((d) => d.ref), tenant.ref];
+    await commit(all, (batch, ref) => batch.delete(ref));
+    forget(tenant.id);
   }
+}
+
+/** Al pasar a producción: negocios, perfiles y cuentas de la demo, y nada más. */
+export async function removeDemo(): Promise<void> {
+  await removeTenants([]);
+  const people = await db().collection('users').where('demo', '==', true).get();
+  await commit(people.docs, (batch, d) => batch.delete(d.ref));
+  await auth().deleteUsers(Object.values(DEMO_USERS).map((u) => u.uid));
+  await db().doc(STATE).delete();
 }
 
 /** Vuelve a crear los negocios de demostración, y solo esos. */
@@ -937,7 +945,8 @@ export async function seedDemo(): Promise<{ documents: number }> {
   const docs = buildDemo().filter((d) => !plans.has(d.path));
   const existing = await Promise.all(BUSINESSES.map((b) => everythingIn(tenantRefs(b.id).root)));
   await replace(docs, existing.flat());
-  await removeExtras();
+  // También los que alguien creó al probar la consola de Kodialabs.
+  await removeTenants(BUSINESSES.map((b) => b.id));
   for (const b of BUSINESSES) forget(b.id);
   const now = Date.now();
   await store.doc(STATE).set({ seededAt: now, liveAt: now, until: 0 } satisfies DemoState);

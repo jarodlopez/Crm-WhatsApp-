@@ -25,6 +25,8 @@ export const GET = endpoint(async (request) => {
   const results: Record<string, unknown> = {};
   for (const d of snap.docs) {
     const tenant = read<Tenant>(d)!;
+    // Con la demo apagada, sus negocios quedan guardados pero quietos.
+    if (tenant.demo && !env.demo) continue;
     try {
       if (daily) await dailyMaintenance(tenant);
       results[tenant.id] = await tick(tenant);

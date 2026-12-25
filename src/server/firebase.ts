@@ -31,8 +31,9 @@ function services(): Services {
         ? { projectId: env.projectId }
         : { credential: cert(account), projectId: account.projectId },
     );
-  // REST arranca más rápido que gRPC en funciones sin servidor. El emulador solo habla gRPC.
-  const db = initializeFirestore(app, { preferRest: !env.useEmulators });
+  // REST arranca más rápido que gRPC en funciones sin servidor. En local manda gRPC,
+  // salvo que FIRESTORE_PREFER_REST=true pida probar como en producción.
+  const db = initializeFirestore(app, env.useEmulators ? {} : { preferRest: true });
   db.settings({ ignoreUndefinedProperties: true });
   store.__kodialabs = { app, db, auth: getAuth(app) };
   return store.__kodialabs;
@@ -41,3 +42,10 @@ function services(): Services {
 export const db = (): Firestore => services().db;
 export const auth = (): Auth => services().auth;
 export const firebaseApp = (): App => services().app;
+
+/** Enlace de un solo uso para crear o cambiar la contraseña, con la página en español. */
+export async function passwordLink(email: string): Promise<string> {
+  const link = new URL(await auth().generatePasswordResetLink(email));
+  link.searchParams.set('lang', 'es');
+  return link.toString();
+}

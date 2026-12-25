@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { myChats } from '@/shared/queries';
 import type { Conversation, Member, Role, Tenant, UserProfile, WeekSchedule } from '@/shared/types';
 import { conflict, invalid, notFound } from '../errors';
-import { auth, db } from '../firebase';
+import { auth, db, passwordLink } from '../firebase';
 import { runQuery } from '../query';
 import { getTeams, read, tenantRefs } from '../refs';
 import { audit, type ActorInfo } from '../writers';
@@ -43,7 +43,7 @@ async function accessLink(tenantId: string, user: UserRecord): Promise<string | 
     | undefined;
   const elsewhere = Object.keys(profile?.tenants ?? {}).some((id) => id !== tenantId);
   if (elsewhere || !user.email) return null;
-  return auth().generatePasswordResetLink(user.email);
+  return passwordLink(user.email);
 }
 
 function newMember(id: string, input: MemberInput, tenant: Tenant, now: number): Member {

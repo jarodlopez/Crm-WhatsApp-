@@ -59,6 +59,12 @@ jobs:
             comando: npm run test:rules
           - nombre: Integración
             comando: npm run test:integration
+          # En producción el servidor habla con Firestore por REST, no por gRPC.
+          - nombre: Integración por REST
+            comando: npm run test:integration
+            rest: 'true'
+    env:
+      FIRESTORE_PREFER_REST: ${{ matrix.rest || 'false' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

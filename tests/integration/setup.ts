@@ -11,3 +11,14 @@ process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
 process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP = 'false';
 // El simulador responde al instante.
 process.env.SIM_SPEED = '0';
+
+// FIRESTORE_PREFER_REST=true prueba por REST, como en producción. La librería
+// exige una credencial aunque hable con el emulador: "owner" es la de mentira.
+if (process.env.FIRESTORE_PREFER_REST === 'true') {
+  const { GoogleAuth, OAuth2Client } = await import('google-auth-library');
+  const client = new OAuth2Client();
+  client.setCredentials({ access_token: 'owner' });
+  GoogleAuth.prototype.getClient = async () => client;
+}
+
+export {};
