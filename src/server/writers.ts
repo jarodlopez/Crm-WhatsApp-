@@ -2,6 +2,7 @@ import 'server-only';
 import {
   FieldValue,
   type DocumentReference,
+  type Timestamp,
   type Transaction,
   type WriteBatch,
 } from 'firebase-admin/firestore';
@@ -14,11 +15,16 @@ import { tenantRefs } from './refs';
 
 export type Writer = Transaction | WriteBatch;
 
-function put(writer: Writer, ref: DocumentReference, data: object, merge = false): void {
-  // Transaction y WriteBatch comparten la forma de set, pero no el tipo.
+// Transaction y WriteBatch comparten la forma de set y update, pero no el tipo.
+export function put(writer: Writer, ref: DocumentReference, data: object, merge = false): void {
   const target = writer as WriteBatch;
   if (merge) target.set(ref, data, { merge: true });
   else target.set(ref, data);
+}
+
+/** Con versión, solo escribe si el documento sigue como se leyó. */
+export function change(writer: Writer, ref: DocumentReference, data: object, version?: Timestamp): void {
+  (writer as WriteBatch).update(ref, data, version ? { lastUpdateTime: version } : {});
 }
 
 /** Particiones por día y equipo: reparten las escrituras simultáneas. */

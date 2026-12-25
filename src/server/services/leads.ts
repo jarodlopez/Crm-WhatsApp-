@@ -14,7 +14,7 @@ import { db } from '../firebase';
 import { runQuery } from '../query';
 import { getTeams, read, tenantRefs } from '../refs';
 import { addTimeline, audit, notify, recordStats, type ActorInfo } from '../writers';
-import { readSiblings, writeMove } from './assign';
+import { openChatIds, readOpen, writeMove } from './assign';
 import { refreshCampaignSoon } from './campaign-stats';
 import { buildLead, derived, dupKeys, findPerson, identityIds } from './lead-doc';
 
@@ -228,10 +228,12 @@ export async function updateLead(
     ? await duplicatesOf(tenant.id, member, keys, id)
     : { leads: [], info: [] };
 
+  const chatRefs = (await refs.conversations.where('leadId', '==', id).limit(10).get()).docs.map((d) => d.ref);
+
   await db().runTransaction(async (tx) => {
     const lead = await visible(tx, tenant.id, member, id);
     const person = changedKeys ? await findPerson(tx, refs, { phone, userId: null }) : null;
-    const chats = await tx.get(refs.conversations.where('leadId', '==', id).limit(10));
+    const chats = (chatRefs.length > 0 ? await tx.getAll(...chatRefs) : []).filter((d) => d.exists);
     const now = Date.now();
     const next = {
       ...lead,
@@ -254,12 +256,12 @@ export async function updateLead(
     for (const other of same) tx.update(refs.leads.doc(other.id), { duplicated: true });
     if (person && !person.leadId && phone) {
       const conversations = Object.fromEntries(
-        chats.docs.map((d) => [(d.data() as Conversation).channelId, d.id]),
+        chats.map((d) => [(d.data() as Conversation).channelId, d.id]),
       );
       tx.set(refs.identities.doc(`tel_${phone}`), { leadId: id, conversations }, { merge: true });
     }
     if (changed.includes('name') || changed.includes('phone')) {
-      for (const d of chats.docs) {
+      for (const d of chats) {
         // Quien ya escribió conserva el número desde el que escribe: ahí llega la respuesta.
         const wrote = (d.data() as Conversation).lastInboundAt !== null;
         tx.update(d.ref, { 'contact.name': next.name, ...(wrote ? {} : { 'contact.phone': phone }) });
@@ -462,8 +464,8 @@ export async function assignLead(
   input: { memberId: string | null; teamId: string | null },
   actor: ActorInfo,
 ): Promise<void> {
-  const teams = await getTeams(tenant.id);
   const refs = tenantRefs(tenant.id);
+  const [teams, openIds] = await Promise.all([getTeams(tenant.id), openChatIds(tenant.id, id)]);
   await db().runTransaction(async (tx) => {
     const lead = await visible(tx, tenant.id, member, id);
     const target = input.memberId
@@ -478,7 +480,7 @@ export async function assignLead(
       lead.teamId;
     const team = teams.get(teamId);
     if (!team) throw invalid('Ese equipo ya no existe');
-    const open = await readSiblings(tx, tenant.id, id);
+    const open = await readOpen(tx, tenant.id, id, openIds);
     const now = Date.now();
     const [chat, ...siblings] = open;
     if (chat) {
@@ -493,7 +495,6 @@ export async function assignLead(
           teams,
           reason: `Reasignado por ${actor.name}`,
           actor,
-          automatic: false,
         },
         now,
       );

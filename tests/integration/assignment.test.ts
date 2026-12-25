@@ -46,6 +46,20 @@ describe('reparto automático', () => {
     expect(Math.abs(ana.openCount - luis.openCount)).toBeLessThanOrEqual(2);
   });
 
+  it('mensajes y revisiones a la vez reparten cada chat una sola vez', async () => {
+    const [chats] = await Promise.all([
+      Promise.all(Array.from({ length: 6 }, () => customerWrites(b))),
+      ...Array.from({ length: 4 }, run),
+    ]);
+    for (const { id } of chats) {
+      expect((await chatById(b, id)).assigneeId).toBeTruthy();
+      const moves = await b.refs.conversations.doc(id).collection('assignments').get();
+      expect(moves.size).toBe(1);
+    }
+    const [ana, luis] = await Promise.all([memberOf(b, b.people.ana.id), memberOf(b, b.people.luis.id)]);
+    expect(ana.openCount + luis.openCount).toBe(6);
+  });
+
   it('por palabra o anuncio busca la habilidad indicada', async () => {
     await b.refs.members.doc(b.people.luis.id).update({ skills: ['Ortodoncia'], openCount: 9 });
     const rule = (id: string, when: Partial<RoutingRule['when']>): RoutingRule => ({

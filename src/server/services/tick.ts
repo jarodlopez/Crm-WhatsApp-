@@ -1,5 +1,5 @@
 import 'server-only';
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
 import {
   queueToDistribute,
   slaToBreach,
@@ -10,6 +10,7 @@ import { MINUTE } from '@/shared/time';
 import type { Conversation, Member, Task, Tenant } from '@/shared/types';
 import { defer } from '../defer';
 import { db } from '../firebase';
+import { takeLease } from '../lease';
 import { runQuery } from '../query';
 import { getTeams, read, tenantRefs } from '../refs';
 import { notify, SYSTEM } from '../writers';
@@ -22,18 +23,9 @@ import { advanceAll } from './campaigns';
  */
 
 const LOCK_MS = 45_000;
+/** Un chat recién llegado ya se está repartiendo por su cuenta. */
+const FRESH_MS = 10_000;
 const BATCH = 60;
-
-async function acquire(tenantId: string): Promise<boolean> {
-  const ref = db().collection('locks').doc(`tick_${tenantId}`);
-  return db().runTransaction(async (tx) => {
-    const now = Date.now();
-    const until = ((await tx.get(ref)).data()?.until as number | undefined) ?? 0;
-    if (until > now) return false;
-    tx.set(ref, { until: now + LOCK_MS, expireAt: Timestamp.fromMillis(now + 24 * 60 * MINUTE) });
-    return true;
-  });
-}
 
 export interface TickResult {
   ran: boolean;
@@ -42,19 +34,46 @@ export interface TickResult {
   reassigned: number;
   assigned: number;
   reminded: number;
+  /** Pasos que fallaron. Se intentan otra vez en la próxima revisión. */
+  failed: string[];
 }
 
 export async function tick(tenant: Tenant, options: { force?: boolean } = {}): Promise<TickResult> {
-  const out: TickResult = { ran: false, warned: 0, breached: 0, reassigned: 0, assigned: 0, reminded: 0 };
-  if (!options.force && !(await acquire(tenant.id))) return out;
+  const out: TickResult = {
+    ran: false,
+    warned: 0,
+    breached: 0,
+    reassigned: 0,
+    assigned: 0,
+    reminded: 0,
+    failed: [],
+  };
+  if (!options.force && !(await takeLease(`tick_${tenant.id}`, LOCK_MS))) return out;
   out.ran = true;
+  // Un paso con problemas no frena a los demás.
+  const step = async (name: string, work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (error) {
+      console.error('Revisión:', tenant.id, name, error);
+      out.failed.push(name);
+    }
+  };
   // Primero lo vencido: un chat puede saltar de "en tiempo" a "vencido" entre dos revisiones.
-  const breached = await breachOverdue(tenant);
-  out.breached = breached.length;
-  for (const chat of breached) if (await reassignIfNeeded(tenant, chat)) out.reassigned++;
-  out.warned = await warnSoon(tenant);
-  out.assigned = await distributeQueue(tenant);
-  out.reminded = await remindTasks(tenant);
+  await step('vencidos', async () => {
+    const breached = await breachOverdue(tenant);
+    out.breached = breached.length;
+    for (const chat of breached) if (await reassignIfNeeded(tenant, chat)) out.reassigned++;
+  });
+  await step('avisos', async () => {
+    out.warned = await warnSoon(tenant);
+  });
+  await step('cola', async () => {
+    out.assigned = await distributeQueue(tenant, options.force ? 0 : FRESH_MS);
+  });
+  await step('tareas', async () => {
+    out.reminded = await remindTasks(tenant);
+  });
   defer(async () => {
     await advanceAll(tenant);
   });
@@ -140,13 +159,15 @@ async function warnSoon(tenant: Tenant): Promise<number> {
   return count;
 }
 
-async function distributeQueue(tenant: Tenant): Promise<number> {
+async function distributeQueue(tenant: Tenant, fresh: number): Promise<number> {
   const teams = await getTeams(tenant.id);
   const queue = await runQuery<Conversation>(tenant.id, queueToDistribute(BATCH));
   let count = 0;
   // Si un equipo ya no tiene a nadie disponible, no se insiste con el resto de su cola.
   const full = new Set<string>();
+  const now = Date.now();
   for (const chat of queue) {
+    if (chat.updatedAt > now - fresh) continue;
     const strategy = teams.get(chat.teamId)?.assignment.strategy;
     if (!strategy || strategy === 'manual') continue;
     const key = [chat.teamId, chat.skill, chat.memberIds.join(), chat.releasedBy.join()].join('/');

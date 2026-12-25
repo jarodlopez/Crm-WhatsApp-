@@ -29,6 +29,7 @@ import type {
 } from '@/shared/types';
 import { env } from '../env';
 import { db } from '../firebase';
+import { lostRace } from '../lease';
 import { calendarOf, forget, tenantRefs } from '../refs';
 import { eventMessage } from '../services/assign';
 import { buildConversation, emptyMessage, lastOf } from '../services/chat-doc';
@@ -976,28 +977,35 @@ interface DemoState {
 export async function ensureDemo(force = false): Promise<void> {
   if (!env.demo) return;
   const ref = db().doc(STATE);
-  const job = await db().runTransaction(async (tx) => {
-    const state = (await tx.get(ref)).data() as DemoState | undefined;
-    const now = Date.now();
-    if ((state?.until ?? 0) > now) return 'ocupado';
+  const snap = await ref.get();
+  const state = snap.data() as DemoState | undefined;
+  const now = Date.now();
+  let busy = (state?.until ?? 0) > now;
+  if (!busy) {
     const all = force || !state || now - state.seededAt >= FRESH_MS;
-    if (!all && now - (state.liveAt ?? 0) < LIVE_MS) return 'lista';
-    tx.set(ref, { seededAt: state?.seededAt ?? 0, liveAt: state?.liveAt ?? 0, until: now + 120_000 });
-    return all ? 'todo' : 'chats';
-  });
-  if (job === 'todo' || job === 'chats') {
+    if (!all && now - (state.liveAt ?? 0) < LIVE_MS) return;
+    const mine = { seededAt: state?.seededAt ?? 0, liveAt: state?.liveAt ?? 0, until: now + 120_000 };
     try {
-      await (job === 'todo' ? seedDemo() : refreshOpenChats());
+      if (snap.exists) await ref.update(mine, { lastUpdateTime: snap.updateTime! });
+      else await ref.create(mine);
     } catch (error) {
-      await ref.set({ seededAt: 0, liveAt: 0, until: 0 } satisfies DemoState);
-      throw error;
+      if (!lostRace(error)) throw error;
+      busy = true;
     }
-    return;
+    if (!busy) {
+      try {
+        await (all ? seedDemo() : refreshOpenChats());
+      } catch (error) {
+        await ref.set({ seededAt: 0, liveAt: 0, until: 0 } satisfies DemoState);
+        throw error;
+      }
+      return;
+    }
   }
   // Otra persona la está cargando: se espera a que termine.
-  for (let i = 0; job === 'ocupado' && i < 60; i++) {
+  for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 1000));
-    const state = (await ref.get()).data() as DemoState | undefined;
-    if ((state?.until ?? 0) <= Date.now()) break;
+    const current = (await ref.get()).data() as DemoState | undefined;
+    if ((current?.until ?? 0) <= Date.now()) break;
   }
 }

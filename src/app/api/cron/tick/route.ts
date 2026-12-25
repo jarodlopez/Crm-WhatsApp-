@@ -4,6 +4,7 @@ import { env } from '@/server/env';
 import { unauthorized } from '@/server/errors';
 import { db } from '@/server/firebase';
 import { endpoint, json } from '@/server/http';
+import { cleanLimits } from '@/server/rate-limit';
 import { read } from '@/server/refs';
 import { dailyMaintenance, tick } from '@/server/services/tick';
 import type { Tenant } from '@/shared/types';
@@ -19,7 +20,7 @@ export const GET = endpoint(async (request) => {
   const header = request.headers.get('authorization') ?? '';
   if (!env.cronSecret || !safeEqual(header, `Bearer ${env.cronSecret}`)) throw unauthorized('No autorizado');
   const daily = new URL(request.url).searchParams.get('diario') === '1';
-  if (daily) await ensureDemo();
+  if (daily) await Promise.all([ensureDemo(), cleanLimits()]);
   const snap = await db().collection('tenants').where('status', '==', 'activo').get();
   const results: Record<string, unknown> = {};
   for (const d of snap.docs) {

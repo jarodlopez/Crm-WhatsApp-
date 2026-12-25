@@ -98,5 +98,6 @@ describe('datos de demostración', () => {
     vi.useRealTimers();
     forget(TENANT);
     await ensureDemo(true);
-  });
+    // Son dos recargas de miles de documentos.
+  }, 90_000);
 });

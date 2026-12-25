@@ -50,8 +50,6 @@
     {"collectionGroup":"audit","queryScope":"COLLECTION","fields":[{"fieldPath":"entity","order":"ASCENDING"},{"fieldPath":"at","order":"DESCENDING"}]}
   ],
   "fieldOverrides": [
-    {"collectionGroup":"rateLimits","fieldPath":"expireAt","ttl":true,"indexes":[]},
-    {"collectionGroup":"locks","fieldPath":"expireAt","ttl":true,"indexes":[]},
     {"collectionGroup":"stats","fieldPath":"hours","indexes":[]},
     {"collectionGroup":"stats","fieldPath":"conv","indexes":[]},
     {"collectionGroup":"stats","fieldPath":"leads","indexes":[]},

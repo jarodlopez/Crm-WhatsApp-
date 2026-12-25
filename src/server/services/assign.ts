@@ -1,5 +1,5 @@
 import 'server-only';
-import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, type Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { chooseAssignee } from '@/shared/assignment';
 import { canReply, canSeeConversation } from '@/shared/permissions';
 import { openChatsOfLead } from '@/shared/queries';
@@ -9,9 +9,20 @@ import { truncate } from '@/shared/text';
 import type { Conversation, Member, Message, Team, Tenant } from '@/shared/types';
 import { conflict, forbidden, invalid, notFound } from '../errors';
 import { db } from '../firebase';
-import { buildQuery } from '../query';
+import { lostRace } from '../lease';
+import { buildQuery, runQuery } from '../query';
 import { calendarOf, getTeam, getTeams, getTenant, read, tenantRefs } from '../refs';
-import { addTimeline, audit, notify, recordStats, SYSTEM, type ActorInfo } from '../writers';
+import {
+  addTimeline,
+  audit,
+  change,
+  notify,
+  put,
+  recordStats,
+  SYSTEM,
+  type ActorInfo,
+  type Writer,
+} from '../writers';
 
 /** Quién atiende cada chat. Ficha y conversaciones abiertas cambian siempre juntas. */
 
@@ -40,7 +51,7 @@ export function eventMessage(id: string, text: string, at: number, actor: ActorI
 }
 
 export function addEvent(
-  tx: Transaction,
+  writer: Writer,
   tenantId: string,
   conversationId: string,
   text: string,
@@ -48,7 +59,7 @@ export function addEvent(
   actor: ActorInfo,
 ): void {
   const ref = tenantRefs(tenantId).conversations.doc(conversationId).collection('messages').doc();
-  tx.set(ref, eventMessage(ref.id, text, at, actor));
+  put(writer, ref, eventMessage(ref.id, text, at, actor));
 }
 
 interface Move {
@@ -62,13 +73,14 @@ interface Move {
   reason: string;
   note?: string;
   actor: ActorInfo;
-  automatic: boolean;
   /** Motivo por el que cuenta como reasignación automática */
   countAsReassignment?: boolean;
+  /** Fuera de una transacción: versión leída de los chats y de quien recibe, por ID */
+  versions?: Map<string, Timestamp>;
 }
 
-/** Escribe el cambio completo. Las lecturas ya se hicieron en la transacción. */
-export function writeMove(tx: Transaction, move: Move, at: number): void {
+/** Escribe el cambio completo. Las lecturas ya se hicieron. */
+export function writeMove(writer: Writer, move: Move, at: number): void {
   const { tenant, chat, siblings, to, team, teams, reason, note = '', actor } = move;
   const refs = tenantRefs(tenant.id);
   const calendar = calendarOf(tenant);
@@ -84,7 +96,7 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
       add(c.assigneeId, -1);
       add(to?.id ?? null, 1);
     }
-    tx.update(refs.conversations.doc(c.id), {
+    const changes = {
       teamId: team.id,
       assigneeId: to?.id ?? null,
       assigneeName: to?.name ?? null,
@@ -97,9 +109,10 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
         : {}),
       ...(c.teamId !== team.id && teams.has(team.id) ? { sla: rebase(c.sla, team.sla, calendar) } : {}),
       ...(move.countAsReassignment ? { reassignments: FieldValue.increment(1) } : {}),
-    });
+    };
+    change(writer, refs.conversations.doc(c.id), changes, move.versions?.get(c.id));
   }
-  tx.update(refs.leads.doc(chat.leadId), {
+  change(writer, refs.leads.doc(chat.leadId), {
     ownerId: to?.id ?? null,
     ownerName: to?.name ?? null,
     teamId: team.id,
@@ -107,13 +120,11 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
   });
   for (const [id, n] of load) {
     if (n === 0) continue;
-    tx.update(refs.members.doc(id), {
-      openCount: FieldValue.increment(n),
-      ...(id === to?.id ? { lastAssignedAt: at } : {}),
-    });
+    const changes = { openCount: FieldValue.increment(n), ...(id === to?.id ? { lastAssignedAt: at } : {}) };
+    change(writer, refs.members.doc(id), changes, move.versions?.get(id));
   }
 
-  tx.set(refs.conversations.doc(chat.id).collection('assignments').doc(), {
+  put(writer, refs.conversations.doc(chat.id).collection('assignments').doc(), {
     conversationId: chat.id,
     leadId: chat.leadId,
     fromId: chat.assigneeId,
@@ -130,17 +141,17 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
 
   const target = to ? to.name : `la cola de ${team.name}`;
   const verb = chat.assigneeId ? 'Pasó a' : 'Asignado a';
-  addEvent(tx, tenant.id, chat.id, `${verb} ${target} · ${reason}`, at, actor);
+  addEvent(writer, tenant.id, chat.id, `${verb} ${target} · ${reason}`, at, actor);
   if (note) {
     const ref = refs.conversations.doc(chat.id).collection('messages').doc();
-    tx.set(ref, { ...eventMessage(ref.id, note, at + 1, actor), direction: 'nota', auto: false });
+    put(writer, ref, { ...eventMessage(ref.id, note, at + 1, actor), direction: 'nota', auto: false });
   }
-  addTimeline(tx, tenant.id, chat.leadId, 'asignacion', `${verb} ${target}. ${reason}`, actor, at);
+  addTimeline(writer, tenant.id, chat.leadId, 'asignacion', `${verb} ${target}. ${reason}`, actor, at);
   if (to) {
-    recordStats(tx, tenant, team.id, at, stat.assigned(to.id));
+    recordStats(writer, tenant, team.id, at, stat.assigned(to.id));
     if (to.id !== actor.id) {
       notify(
-        tx,
+        writer,
         tenant.id,
         to.id,
         {
@@ -155,13 +166,32 @@ export function writeMove(tx: Transaction, move: Move, at: number): void {
   }
 }
 
-export async function readSiblings(
+/**
+ * Chats abiertos de la persona. Se buscan antes de la transacción, porque una
+ * consulta adentro bloquea más de lo necesario, y adentro se leen con readOpen.
+ */
+export async function openChatIds(tenantId: string, leadId: string): Promise<string[]> {
+  return (await runQuery<Conversation>(tenantId, openChatsOfLead(leadId))).map((c) => c.id);
+}
+
+async function openChatIdsWith(tenantId: string, conversationId: string): Promise<string[]> {
+  const chat = read<Conversation>(await tenantRefs(tenantId).conversations.doc(conversationId).get());
+  return chat ? openChatIds(tenantId, chat.leadId) : [];
+}
+
+/** Los mismos chats, ya dentro de la transacción. Descarta los que cambiaron. */
+export async function readOpen(
   tx: Transaction,
   tenantId: string,
   leadId: string,
+  ids: string[],
 ): Promise<Conversation[]> {
-  const snap = await tx.get(buildQuery(tenantId, openChatsOfLead(leadId)));
-  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Conversation);
+  if (ids.length === 0) return [];
+  const refs = tenantRefs(tenantId);
+  const snaps = await tx.getAll(...ids.map((id) => refs.conversations.doc(id)));
+  return snaps
+    .map((s) => read<Conversation>(s))
+    .filter((c) => c !== null && c.status === 'abierta' && c.leadId === leadId) as Conversation[];
 }
 
 export interface AutoAssignOptions {
@@ -171,67 +201,104 @@ export interface AutoAssignOptions {
   reasonPrefix?: string;
 }
 
-/** Reparte según la estrategia del equipo. Devuelve a quién le tocó, o null si sigue en cola. */
+const MAX_TRIES = 12;
+
+/**
+ * Reparte según la estrategia del equipo. Devuelve a quién le tocó, o null si sigue en cola.
+ *
+ * Decide con una foto del equipo, sin bloquear a nadie, y escribe solo si el chat y
+ * la persona elegida siguen igual. Si cambiaron, decide otra vez con datos nuevos.
+ * Así los clientes que escriben juntos no se hacen esperar entre ellos.
+ */
 export async function autoAssign(
   tenantId: string,
   conversationId: string,
   options: AutoAssignOptions = {},
 ): Promise<{ id: string | null; reason: string }> {
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    try {
+      return await tryAssign(tenantId, conversationId, options);
+    } catch (error) {
+      if (!lostRace(error)) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * 40 * attempt));
+  }
+  return { id: null, reason: 'Muchas asignaciones a la vez: sigue en la cola' };
+}
+
+async function tryAssign(
+  tenantId: string,
+  conversationId: string,
+  options: AutoAssignOptions,
+): Promise<{ id: string | null; reason: string }> {
   const [tenant, teams] = await Promise.all([getTenant(tenantId), getTeams(tenantId)]);
   const refs = tenantRefs(tenantId);
-  return db().runTransaction(async (tx) => {
-    const chat = read<Conversation>(await tx.get(refs.conversations.doc(conversationId)));
-    if (!chat || chat.status !== 'abierta') return { id: null, reason: 'El chat ya no está abierto' };
-    if (chat.assigneeId && !options.replace) return { id: chat.assigneeId, reason: 'Ya tiene responsable' };
 
-    const [teamSnap, memberSnap, siblings] = await Promise.all([
-      tx.get(refs.teams.doc(chat.teamId)),
-      tx.get(refs.members.where('teamIds', 'array-contains', chat.teamId)),
-      readSiblings(tx, tenantId, chat.leadId),
-    ]);
-    const team = read<Team>(teamSnap);
-    if (!team) return { id: null, reason: 'El equipo ya no existe' };
-    const members = memberSnap.docs.map((d) => read<Member>(d)!);
+  // Solo lectura: todo del mismo instante, sin candados.
+  const { chatSnap, teamSnap, members, open } = await db().runTransaction(
+    async (tx) => {
+      const snap = await tx.get(refs.conversations.doc(conversationId));
+      const { teamId, leadId } = (snap.data() ?? {}) as Partial<Conversation>;
+      if (!teamId || !leadId) return { chatSnap: snap, teamSnap: null, members: [], open: [] };
+      const [t, m, o] = await Promise.all([
+        tx.get(refs.teams.doc(teamId)),
+        tx.get(refs.members.where('teamIds', 'array-contains', teamId)),
+        tx.get(buildQuery(tenantId, openChatsOfLead(leadId))),
+      ]);
+      return { chatSnap: snap, teamSnap: t, members: m.docs, open: o.docs };
+    },
+    { readOnly: true },
+  );
+  const chat = read<Conversation>(chatSnap);
+  if (!chat || chat.status !== 'abierta') return { id: null, reason: 'El chat ya no está abierto' };
+  if (chat.assigneeId && !options.replace) return { id: chat.assigneeId, reason: 'Ya tiene responsable' };
+  const team = teamSnap && read<Team>(teamSnap);
+  if (!team) return { id: null, reason: 'El equipo ya no existe' };
 
-    const choice = chooseAssignee({
-      teamId: team.id,
-      policy: team.assignment,
-      members,
-      calendar: calendarOf(tenant),
-      now: Date.now(),
-      cursor: team.cursor,
-      skill: chat.skill,
-      onlyIds: chat.memberIds,
-      previousId: options.replace ? null : chat.lastAssigneeId,
-      excludeIds: [...(options.excludeIds ?? []), ...chat.releasedBy],
-    });
-    if (!choice.id) return { id: null, reason: choice.reason };
-
-    writeMove(
-      tx,
-      {
-        tenant,
-        chat,
-        siblings,
-        to: { id: choice.id, name: choice.name! },
-        team,
-        teams,
-        reason: options.reasonPrefix ? `${options.reasonPrefix}. ${choice.reason}` : choice.reason,
-        actor: SYSTEM,
-        automatic: true,
-        countAsReassignment: options.replace,
-      },
-      Date.now(),
-    );
-    if (choice.cursor !== team.cursor) tx.update(refs.teams.doc(team.id), { cursor: choice.cursor });
-    return { id: choice.id, reason: choice.reason };
+  const choice = chooseAssignee({
+    teamId: team.id,
+    policy: team.assignment,
+    members: members.map((d) => read<Member>(d)!),
+    calendar: calendarOf(tenant),
+    now: Date.now(),
+    cursor: team.cursor,
+    skill: chat.skill,
+    onlyIds: chat.memberIds,
+    previousId: options.replace ? null : chat.lastAssigneeId,
+    excludeIds: [...(options.excludeIds ?? []), ...chat.releasedBy],
   });
+  if (!choice.id) return { id: null, reason: choice.reason };
+
+  const chosen = members.find((d) => d.id === choice.id)!;
+  const batch = db().batch();
+  writeMove(
+    batch,
+    {
+      tenant,
+      chat,
+      siblings: open.map((d) => read<Conversation>(d)!),
+      to: { id: choice.id, name: choice.name! },
+      team,
+      teams,
+      reason: options.reasonPrefix ? `${options.reasonPrefix}. ${choice.reason}` : choice.reason,
+      actor: SYSTEM,
+      countAsReassignment: options.replace,
+      versions: new Map([chosen, ...open].map((d) => [d.id, d.updateTime])),
+    },
+    Date.now(),
+  );
+  if (choice.cursor !== team.cursor) batch.update(refs.teams.doc(team.id), { cursor: choice.cursor });
+  await batch.commit();
+  return { id: choice.id, reason: choice.reason };
 }
 
 /** El asesor toma un chat de la cola. Si dos lo intentan a la vez, gana el primero. */
 export async function takeChat(tenant: Tenant, member: Member, conversationId: string, actor: ActorInfo) {
-  const teams = await getTeams(tenant.id);
   const refs = tenantRefs(tenant.id);
+  const [teams, openIds] = await Promise.all([
+    getTeams(tenant.id),
+    openChatIdsWith(tenant.id, conversationId),
+  ]);
   await db().runTransaction(async (tx) => {
     const chat = read<Conversation>(await tx.get(refs.conversations.doc(conversationId)));
     // Primero el conflicto: quien llegó tarde ya no tiene acceso, pero merece saber por qué.
@@ -240,7 +307,7 @@ export async function takeChat(tenant: Tenant, member: Member, conversationId: s
     }
     if (!chat || !canSeeConversation(member, chat)) throw notFound('El chat');
     if (chat.assigneeId === member.id) return;
-    const siblings = await readSiblings(tx, tenant.id, chat.leadId);
+    const siblings = await readOpen(tx, tenant.id, chat.leadId, openIds);
     writeMove(
       tx,
       {
@@ -252,7 +319,6 @@ export async function takeChat(tenant: Tenant, member: Member, conversationId: s
         teams,
         reason: 'Lo tomó de la cola',
         actor,
-        automatic: false,
       },
       Date.now(),
     );
@@ -273,8 +339,11 @@ export async function assignChat(
   request: AssignRequest,
   actor: ActorInfo,
 ): Promise<{ id: string | null; name: string | null }> {
-  const teams = await getTeams(tenant.id);
   const refs = tenantRefs(tenant.id);
+  const [teams, openIds] = await Promise.all([
+    getTeams(tenant.id),
+    openChatIdsWith(tenant.id, conversationId),
+  ]);
 
   const toQueue = await db().runTransaction(async (tx) => {
     const chat = read<Conversation>(await tx.get(refs.conversations.doc(conversationId)));
@@ -300,7 +369,7 @@ export async function assignChat(
     const team = teams.get(teamId);
     if (!team) throw invalid('Ese equipo ya no existe');
 
-    const siblings = await readSiblings(tx, tenant.id, chat.leadId);
+    const siblings = await readOpen(tx, tenant.id, chat.leadId, openIds);
     const now = Date.now();
     writeMove(
       tx,
@@ -314,7 +383,6 @@ export async function assignChat(
         reason: `${chat.assigneeId ? 'Transferido' : 'Asignado'} por ${actor.name}`,
         note: request.note,
         actor,
-        automatic: false,
       },
       now,
     );
