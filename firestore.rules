@@ -1,5 +1,7 @@
 rules_version = '2';
 
+// Kodialabs CRM: reglas de seguridad (la página /instalacion busca esta línea).
+//
 // El navegador solo LEE. Toda escritura pasa por la API, que valida permisos,
 // datos y límites. La única excepción es la presencia propia en un chat.
 // La matriz de permisos vive en src/shared/permissions.ts; tests/rules comprueba

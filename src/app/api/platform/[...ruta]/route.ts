@@ -28,6 +28,8 @@ const run = endpoint(async (request: Request, { params }: Params) => {
       return json({ tenants, plans });
     }
     if (method === 'POST') {
+      // La demo es pública: sin tope, cualquiera la llenaría de negocios.
+      if (demo) await enforceLimit('demo:negocios', { max: 10, windowSec: 86_400, durable: true });
       return json(
         await platform.createTenant(validate(s.createTenant, await readJson(request)), actor, demo),
       );
