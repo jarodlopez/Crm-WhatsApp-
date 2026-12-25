@@ -169,6 +169,7 @@ Se hace una sola vez. **Todos los números de todos tus clientes usan esta misma
   Con el plan gratis ese cambio hace fallar el despliegue.
 - [ ] **Firebase Blaze** (pago por uso) con una **alerta de presupuesto** en Google Cloud, Facturación. El plan gratis se detiene al llegar a su tope diario: el CRM dejaría de funcionar hasta el día siguiente.
 - [ ] **Copias de seguridad.** En Firestore, pestaña **Recuperación ante desastres (Disaster Recovery)**, programá una copia diaria. Requiere Blaze.
+- [ ] **Archivos de hasta 16 MB (opcional).** Sin este paso el tope es 5 MB. Requiere Blaze. En Firebase, abrí **Storage**, tocá **Comenzar** y elegí **modo de producción**. Copiá el nombre del depósito, sin `gs://`, en la variable `FIREBASE_STORAGE_BUCKET` de Vercel y volvé a desplegar.
 - [ ] **Apagar la demo.** Poné `NEXT_PUBLIC_DEMO_MODE=false` y volvé a desplegar. En `/instalacion` aparece **Borrar datos de demostración**. Si la querés conservar para vender, hacé otro proyecto de Vercel y otro de Firebase con el mismo repositorio.
 - [ ] **Cerrar la instalación.** Borrá `SETUP_KEY` de Vercel y volvé a desplegar.
 - [ ] **Guardar `ENCRYPTION_KEY`** en un gestor de contraseñas. Si se pierde, hay que volver a pegar el token de cada número.
@@ -218,6 +219,6 @@ npx --yes firebase-tools@16.0.1 deploy --only firestore --project TU_PROYECTO
 
 ## Qué no se probó todavía
 
-Todo se probó con emuladores y con respuestas simuladas de Meta. Falta comprobar con cuentas reales: el despliegue en Vercel, la publicación de reglas e índices con un clic, el envío y la recepción por WhatsApp, y Embedded Signup. Si algo de esta guía no coincide con lo que ves, el mensaje de error es la mejor pista.
+Todo se probó con emuladores y con respuestas simuladas de Meta. Falta comprobar con cuentas reales: el despliegue en Vercel, la publicación de reglas e índices con un clic, el envío y la recepción por WhatsApp, los archivos en Cloud Storage y Embedded Signup. Si algo de esta guía no coincide con lo que ves, el mensaje de error es la mejor pista.
 
 Los costos y límites de cada servicio están en [COSTOS.md](COSTOS.md).

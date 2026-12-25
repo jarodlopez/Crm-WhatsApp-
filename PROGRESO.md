@@ -30,6 +30,7 @@ Este entorno no abre los sitios de Meta, Firebase ni Vercel, y no hay credencial
 - **Vercel**: el despliegue, el cron, y los tiempos de respuesta con la base de datos a distancia.
 - **Firebase**: publicar reglas e índices desde `/instalacion`, crear cuentas reales y los correos para cambiar la contraseña. Contra el emulador funciona todo lo que el emulador permite.
 - **Meta**: conectar un número, registrar el PIN, recibir y enviar mensajes, archivos y plantillas, los estados de entrega y los errores reales. El webhook y el adaptador se probaron con el formato que publica Meta.
+- **Cloud Storage**: opcional, para archivos de más de 5 MB. Sin él se guardan en Firestore, y eso sí está probado.
 - **Embedded Signup**: necesita una app aprobada. Está apagado.
 - **Tarifas de Latinoamérica**: las cifras salen de terceros. Ver COSTOS.md.
 - **Mucho volumen**: se probó con decenas de chats a la vez, no con miles.
