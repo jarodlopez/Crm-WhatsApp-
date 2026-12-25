@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
   serverExternalPackages: ['firebase-admin'],
+  // /instalacion publica este archivo en Firebase.
+  outputFileTracingIncludes: { '/api/instalacion': ['firestore.rules'] },
   async headers() {
     return [
       {

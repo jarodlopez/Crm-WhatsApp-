@@ -19,7 +19,7 @@
     "test:integration": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs vitest run --project integration --project integration-demo\"",
     "test:e2e": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-kodialabs --only auth,firestore \"node scripts/local.mjs playwright test\"",
     "seed": "tsx --tsconfig tsconfig.scripts.json scripts/seed.ts",
-    "deploy:rules": "npx --yes firebase-tools@16.0.1 deploy --only firestore"
+    "publicar": "tsx --tsconfig tsconfig.scripts.json scripts/publish.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

@@ -4,8 +4,8 @@ import clsx from 'clsx';
 import { Copy, EllipsisVertical, KeyRound, Pencil, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { useAction } from '@/client/action';
+import { copyText } from '@/client/clipboard';
 import { useWorkspace } from '@/client/session';
-import { toast } from '@/client/toast';
 import { ToggleChips } from '@/components/campaigns/filters';
 import { Section } from '@/components/shell/page';
 import { Avatar } from '@/components/ui/avatar';
@@ -98,14 +98,6 @@ function MemberForm({ member, onClose, onLink }: { member: Member | null; onClos
 }
 
 export function LinkDialog({ result, onClose }: { result: { name: string; link: string | null; existing: boolean }; onClose: () => void }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(result.link!);
-      toast.ok('Enlace copiado');
-    } catch {
-      toast.error('No pudimos copiarlo. Seleccioná el texto y copialo a mano');
-    }
-  };
   return (
     <Dialog
       open
@@ -122,7 +114,7 @@ export function LinkDialog({ result, onClose }: { result: { name: string; link: 
           <p>Mandale este enlace por un medio seguro. Con él crea su contraseña y entra. Sirve una sola vez y vence.</p>
           <div className="flex gap-2">
             <Input readOnly aria-label="Enlace de acceso" value={result.link} onFocus={(e) => e.target.select()} />
-            <Button icon={Copy} onClick={() => void copy()}>
+            <Button icon={Copy} onClick={() => void copyText(result.link!, 'Enlace copiado')}>
               Copiar
             </Button>
           </div>

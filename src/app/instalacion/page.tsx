@@ -1,16 +1,17 @@
 'use client';
 
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, Database, KeyRound, RefreshCw, Shield, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, CloudUpload, Copy, Database, KeyRound, RefreshCw, Shield, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAction } from '@/client/action';
 import { errorText, send } from '@/client/api';
+import { copyText } from '@/client/clipboard';
 import { Wordmark } from '@/components/brand';
 import { LinkDialog } from '@/components/settings/people';
 import { Section } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Notice, PageLoading } from '@/components/ui/feedback';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Textarea } from '@/components/ui/form';
 
 interface Status {
   client: boolean;
@@ -47,6 +48,35 @@ function Row({ check }: { check: Check }) {
   );
 }
 
+const random = (bytes: number) => crypto.getRandomValues(new Uint8Array(bytes));
+const hex = (bytes: number) => Array.from(random(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Claves al azar hechas en este navegador. No viajan ni se guardan en ningún lado. */
+const makeKeys = () =>
+  [
+    `ENCRYPTION_KEY=${btoa(String.fromCharCode(...random(32)))}`,
+    `CRON_SECRET=${hex(24)}`,
+    `SETUP_KEY=${hex(12)}`,
+    `META_VERIFY_TOKEN=${hex(16)}`,
+    'NEXT_PUBLIC_DEMO_MODE=true',
+  ].join('\n');
+
+function KeyMaker() {
+  const [keys] = useState(makeKeys);
+  return (
+    <Section title="Claves para Vercel" description="Se crearon en tu navegador. No se guardan aquí">
+      <p className="mb-3 text-[0.8125rem] text-ink-2">
+        Pegalas todas juntas en Vercel, en Settings, Environment Variables. Guardalas también en un lugar seguro: si
+        perdés ENCRYPTION_KEY, hay que volver a conectar los números.
+      </p>
+      <Textarea readOnly rows={5} aria-label="Claves para Vercel" value={keys} onFocus={(e) => e.target.select()} className="font-mono text-xs break-all" />
+      <Button icon={Copy} className="mt-3" onClick={() => void copyText(keys, 'Claves copiadas')}>
+        Copiar todas
+      </Button>
+    </Section>
+  );
+}
+
 export default function SetupPage() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +87,7 @@ export default function SetupPage() {
   const review = useAction({ quiet: true });
   const create = useAction({ quiet: true });
   const demo = useAction({ quiet: true });
+  const publish = useAction({ quiet: true });
 
   const load = () => {
     send<Status>('GET', '/api/instalacion', undefined, { anonymous: true })
@@ -110,6 +141,8 @@ export default function SetupPage() {
         </Section>
       )}
 
+      {!connected && !status.open && <KeyMaker />}
+
       {status.open && (
         <Section title="Revisión completa">
           <form onSubmit={check} className="flex flex-col gap-4">
@@ -135,6 +168,23 @@ export default function SetupPage() {
 
       {checks && connected && (
         <>
+          <Section title="Reglas e índices" description="Las reglas deciden quién lee cada dato. Los índices permiten buscar y ordenar">
+            {publish.error && (
+              <Notice tone="error" className="mb-3">
+                {publish.error.message}
+              </Notice>
+            )}
+            <p className="mb-3 text-[0.8125rem] text-ink-2">
+              Hacelo la primera vez y cuando la revisión diga que son de una versión anterior. Los índices nuevos tardan unos minutos.
+            </p>
+            <Button
+              icon={CloudUpload}
+              loading={publish.pending}
+              onClick={() => void publish.run(async () => setChecks((await post<{ checks: Check[] }>({ action: 'publicar' })).checks), 'Reglas publicadas. Los índices se están creando')}
+            >
+              Publicar en Firebase
+            </Button>
+          </Section>
           <Section title="Tu cuenta de superadmin" description="Gestiona negocios, planes y límites">
             <form
               onSubmit={(e) => {

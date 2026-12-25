@@ -4,6 +4,7 @@ import { Copy, EllipsisVertical, KeyRound, Pencil, Plug, Plus, RefreshCw, Smartp
 import { useEffect, useState } from 'react';
 import { useAction } from '@/client/action';
 import { errorText } from '@/client/api';
+import { copyText } from '@/client/clipboard';
 import { useNow } from '@/client/clock';
 import { ago } from '@/client/format';
 import { useWorkspace } from '@/client/session';
@@ -286,15 +287,7 @@ export function ChannelsSettings() {
         <Section title="Recepción de mensajes" description={real ? 'Configurá esta dirección una sola vez en tu app de Meta' : 'La vas a necesitar al conectar tu primer número de WhatsApp'}>
           <div className="flex gap-2">
             <Input readOnly aria-label="Dirección del webhook" value={webhook} onFocus={(e) => e.target.select()} />
-            <Button
-              icon={Copy}
-              onClick={() =>
-                void navigator.clipboard.writeText(webhook).then(
-                  () => toast.ok('Dirección copiada'),
-                  () => toast.error('No pudimos copiarla. Seleccioná el texto'),
-                )
-              }
-            >
+            <Button icon={Copy} onClick={() => void copyText(webhook, 'Dirección copiada')}>
               Copiar
             </Button>
           </div>

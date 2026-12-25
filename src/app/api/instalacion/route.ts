@@ -4,6 +4,7 @@ import { env } from '@/server/env';
 import { ApiError } from '@/server/errors';
 import { clientIp, endpoint, json, readJson, validate } from '@/server/http';
 import { enforceLimit } from '@/server/rate-limit';
+import { publishFirestore } from '@/server/services/publish';
 import { createSuperadmin, fullStatus, loadDemo, publicStatus } from '@/server/services/setup';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,7 @@ export const maxDuration = 300;
 const body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revisar'), key: z.string().max(200) }),
   z.object({ action: z.literal('demo'), key: z.string().max(200) }),
+  z.object({ action: z.literal('publicar'), key: z.string().max(200) }),
   z.object({
     action: z.literal('superadmin'),
     key: z.string().max(200),
@@ -34,5 +36,6 @@ export const POST = endpoint(async (request) => {
   }
   if (input.action === 'superadmin') return json(await createSuperadmin(input));
   if (input.action === 'demo') await loadDemo();
+  if (input.action === 'publicar') await publishFirestore();
   return json({ checks: await fullStatus() });
 });

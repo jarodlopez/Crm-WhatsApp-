@@ -10,6 +10,7 @@ import { ApiError, invalid } from '../errors';
 import { auth, db, firebaseApp } from '../firebase';
 import { buildQuery } from '../query';
 import { ensurePlans } from './platform';
+import { localRules } from './publish';
 
 /** Revisión de la instalación y primeros pasos. Se protege con SETUP_KEY. */
 
@@ -49,7 +50,8 @@ async function attempt(
 }
 
 /** Las consultas reales del CRM: si a una le falta su índice, Firestore la rechaza. */
-async function checkIndexes(): Promise<string> {
+async function checkIndexes(): Promise<Check> {
+  const base = { id: 'indices', label: 'Índices de Firestore' };
   const actor = { id: 'revision', role: 'asesor', teamIds: ['revision'] } as unknown as Member;
   const specs = [
     chatsByStatus(actor, 'abierta', 1),
@@ -57,22 +59,35 @@ async function checkIndexes(): Promise<string> {
     leadList(actor, { sort: 'recientes' }, 1),
     leadList(actor, { sort: 'valor' }, 1),
   ];
-  await Promise.all(specs.map((s) => s && buildQuery('revision', s).get()));
-  return 'Creados y listos';
+  try {
+    await Promise.all(specs.map((s) => s && buildQuery('revision', s).get()));
+    return { ...base, state: 'ok', detail: 'Creados y listos' };
+  } catch (error) {
+    if (why(error).includes('building')) {
+      return { ...base, state: 'aviso', detail: 'Se están creando. Volvé a revisar en unos minutos' };
+    }
+    console.error('Instalación: índices', why(error));
+    return { ...base, state: 'falta', detail: 'Publicalos abajo. Tardan unos minutos en crearse' };
+  }
 }
 
 async function checkRules(): Promise<Check> {
   const base = { id: 'reglas', label: 'Reglas de seguridad de Firestore' };
   if (env.useEmulators) return { ...base, state: 'ok', detail: 'Las carga el emulador' };
   try {
-    const { source } = await getSecurityRules(firebaseApp()).getFirestoreRuleset();
-    const published = source.some((f) => f.content.includes('Kodialabs CRM'));
-    return published
-      ? { ...base, state: 'ok', detail: 'Publicadas' }
-      : { ...base, state: 'falta', detail: 'Hay otras reglas. Publicá las del proyecto: npx firebase-tools deploy --only firestore' };
+    const [{ source }, local] = await Promise.all([
+      getSecurityRules(firebaseApp()).getFirestoreRuleset(),
+      localRules(),
+    ]);
+    if (source.some((f) => f.content.trim() === local.trim())) {
+      return { ...base, state: 'ok', detail: 'Publicadas y al día' };
+    }
+    return source.some((f) => f.content.includes('Kodialabs CRM'))
+      ? { ...base, state: 'aviso', detail: 'Son de una versión anterior. Publicalas de nuevo abajo' }
+      : { ...base, state: 'falta', detail: 'Hay otras reglas. Publicá las del CRM abajo' };
   } catch (error) {
     console.error('Instalación: reglas', why(error));
-    return { ...base, state: 'aviso', detail: 'No pudimos comprobarlas desde aquí. Revisá en Firebase, Firestore, Reglas, que empiecen con “Kodialabs CRM”' };
+    return { ...base, state: 'aviso', detail: 'No pudimos comprobarlas. Publicalas abajo o revisá en Firebase, Firestore, Reglas, que empiecen con “Kodialabs CRM”' };
   }
 }
 
@@ -106,7 +121,7 @@ export async function fullStatus(): Promise<Check[]> {
           await db().collection('locks').limit(1).get();
           return 'Responde bien';
         }),
-        attempt('indices', 'Índices de Firestore', 'Publicá reglas e índices: npx firebase-tools deploy --only firestore. Tardan unos minutos en crearse', checkIndexes),
+        checkIndexes(),
         checkRules(),
         attempt('acceso', 'Acceso con correo', 'Activá Authentication y el proveedor Correo/contraseña', async () => {
           await auth().listUsers(1);

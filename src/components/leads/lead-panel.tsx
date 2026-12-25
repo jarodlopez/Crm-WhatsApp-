@@ -20,13 +20,13 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAction } from '@/client/action';
+import { copyText } from '@/client/clipboard';
 import { now as clock, useNow } from '@/client/clock';
 import { fromLocalInput, toLocalInput } from '@/client/format';
 import { useLive, useLiveDoc } from '@/client/live';
 import { useWorkspace } from '@/client/session';
-import { toast } from '@/client/toast';
 import { TemplateDialog } from '@/components/inbox/dialogs';
 import { AdCard } from '@/components/inbox/message';
 import { TaskDialog } from '@/components/tasks/task-dialog';
@@ -380,10 +380,6 @@ export function LeadPanel({ leadId, inChat = false, onDeleted }: { leadId: strin
   const [deleting, setDeleting] = useState(false);
   const lead = doc.data;
 
-  const copy = useCallback(async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    toast.ok('Teléfono copiado');
-  }, []);
 
   if (doc.status === 'cargando') return <PageLoading />;
   if (!lead) {
@@ -409,7 +405,7 @@ export function LeadPanel({ leadId, inChat = false, onDeleted }: { leadId: strin
               {lead.phone ? (
                 <>
                   <span className="num">{formatPhone(lead.phone)}</span>
-                  <IconButton label="Copiar teléfono" icon={Copy} size="sm" className="!size-6" onClick={() => void copy(`+${lead.phone}`)} />
+                  <IconButton label="Copiar teléfono" icon={Copy} size="sm" className="!size-6" onClick={() => void copyText(`+${lead.phone}`, 'Teléfono copiado')} />
                 </>
               ) : lead.username ? (
                 `@${lead.username} · teléfono oculto`
