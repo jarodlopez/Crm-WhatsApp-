@@ -245,13 +245,13 @@ function Leads() {
       actions={
         <>
           {allowed('lead.exportar') && (
-            <Button size="sm" icon={Download} loading={pending} onClick={() => void run(() => api.download('leads/exportar'), 'Archivo descargado')} className="hidden sm:inline-flex">
-              Exportar
+            <Button size="sm" icon={Download} loading={pending} onClick={() => void run(() => api.download('leads/exportar'), 'Archivo descargado')}>
+              <span className="max-sm:sr-only">Exportar</span>
             </Button>
           )}
           {allowed('lead.importar') && (
-            <Button size="sm" icon={FileUp} onClick={() => setDialog('importar')} className="hidden sm:inline-flex">
-              Importar
+            <Button size="sm" icon={FileUp} onClick={() => setDialog('importar')}>
+              <span className="max-sm:sr-only">Importar</span>
             </Button>
           )}
           <Button size="sm" variant="primary" icon={Plus} onClick={() => setDialog('nuevo')}>

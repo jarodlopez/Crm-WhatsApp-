@@ -201,12 +201,12 @@ export function ChatView({
           </span>
         </button>
         {allowed('chat.transferir') && chat.status === 'abierta' && (
-          <Button size="sm" icon={ArrowRightLeft} onClick={() => setDialog('asignar')} className="hidden sm:inline-flex">
+          <Button size="sm" icon={ArrowRightLeft} onClick={() => setDialog('asignar')} className="max-sm:hidden">
             {queued ? 'Asignar' : 'Transferir'}
           </Button>
         )}
         {writable && chat.status === 'abierta' && (
-          <Button size="sm" icon={CircleCheckBig} onClick={() => setDialog('cerrar')} className="hidden sm:inline-flex">
+          <Button size="sm" icon={CircleCheckBig} onClick={() => setDialog('cerrar')} className="max-sm:hidden">
             Cerrar
           </Button>
         )}
@@ -228,7 +228,7 @@ export function ChatView({
             })),
           ]}
         />
-        <IconButton label={leadOpen ? 'Ocultar ficha' : 'Ver ficha'} icon={PanelRight} active={leadOpen} onClick={onToggleLead} className="hidden xl:inline-flex" />
+        <IconButton label={leadOpen ? 'Ocultar ficha' : 'Ver ficha'} icon={PanelRight} active={leadOpen} onClick={onToggleLead} className="max-xl:hidden" />
       </header>
 
       {tags.length > 0 && (
